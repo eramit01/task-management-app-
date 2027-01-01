@@ -4,4 +4,5 @@ node_modules/
 .DS_Store
 hostinger-build/
 taskpulse-hostinger-build.zip
+frontend-upload.zip
 Backend/uploads/
