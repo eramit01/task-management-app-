@@ -1,10 +1,18 @@
-const webpush = require('web-push');
 const { getOfficeSettingsDoc, invalidateOfficeSettingsCache } = require('./settingsService');
 const { formatReadableTime, formatDurationMinutes } = require('../utils/dateUtils');
+
+let webpushPromise = null;
+async function getWebPush() {
+  if (!webpushPromise) {
+    webpushPromise = import('web-push').then((mod) => mod.default || mod);
+  }
+  return webpushPromise;
+}
 
 async function ensureVapidKeys() {
   const settings = await getOfficeSettingsDoc({ fresh: true });
   if (!settings.webPush?.vapidPublicKey || !settings.webPush?.vapidPrivateKey) {
+    const webpush = await getWebPush();
     const keys = webpush.generateVAPIDKeys();
     settings.webPush = {
       vapidPublicKey: keys.publicKey,
@@ -45,6 +53,7 @@ async function sendWebPushToAllAdmins(settings, payloadObj) {
     return { sent: 0, removed: 0 };
   }
 
+  const webpush = await getWebPush();
   webpush.setVapidDetails(
     `mailto:${process.env.DEFAULT_ADMIN_EMAIL || 'admin@company.com'}`,
     wp.vapidPublicKey,
