@@ -1,4 +1,11 @@
-const API_BASE = '/api/v1';
+const HOSTINGER_BACKEND_ORIGIN = 'https://distinct-purple-alpaca-47.hostingersite.com';
+const API_BASE = (() => {
+  const host = (window.location.hostname || '').toLowerCase();
+  if (host === 'taskm.midasconstructions.com') {
+    return `${HOSTINGER_BACKEND_ORIGIN}/api/v1`;
+  }
+  return '/api/v1';
+})();
 const inFlightGets = new Map();
 
 async function apiRequest(endpoint, options = {}) {

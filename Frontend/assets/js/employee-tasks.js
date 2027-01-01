@@ -108,7 +108,7 @@
         ? `<div class="file-chip-list">${t.attachments
             .map(
               (f) =>
-                `<a class="file-chip" href="/api/v1/tasks/${encodeURIComponent(t._id)}/files/${encodeURIComponent(f.fileId)}" target="_blank" rel="noopener">📎 ${ETMS.escapeHtml(f.originalName)} (${ETMS.formatFileSize(f.size)})</a>`
+                `<a class="file-chip" href="${ETMS.API_BASE}/tasks/${encodeURIComponent(t._id)}/files/${encodeURIComponent(f.fileId)}" target="_blank" rel="noopener">📎 ${ETMS.escapeHtml(f.originalName)} (${ETMS.formatFileSize(f.size)})</a>`
             )
             .join('')}</div>`
         : '<div class="text-xs text-muted">No attachments from admin.</div>';
@@ -118,7 +118,7 @@
         ? `<div class="file-chip-list">${t.proofOfWork
             .map(
               (f) =>
-                `<a class="file-chip" href="/api/v1/tasks/${encodeURIComponent(t._id)}/files/${encodeURIComponent(f.fileId)}" target="_blank" rel="noopener">✅ ${ETMS.escapeHtml(f.originalName)}${f.note ? ` — ${ETMS.escapeHtml(f.note)}` : ''}</a>`
+                `<a class="file-chip" href="${ETMS.API_BASE}/tasks/${encodeURIComponent(t._id)}/files/${encodeURIComponent(f.fileId)}" target="_blank" rel="noopener">✅ ${ETMS.escapeHtml(f.originalName)}${f.note ? ` — ${ETMS.escapeHtml(f.note)}` : ''}</a>`
             )
             .join('')}</div>`
         : '<div class="text-xs text-muted">No proof of work uploaded yet.</div>';

@@ -304,7 +304,7 @@
               ${r.accuracy != null ? `GPS Accuracy: ±${r.accuracy} m` : 'GPS unavailable'}
             </div>
             <div class="flex-between flex-wrap gap-2">
-              <a href="/api/v1/attendance/manual-requests/${encodeURIComponent(r._id)}/photo" target="_blank" rel="noopener" class="file-chip">📷 View Photo Proof</a>
+              <a href="${ETMS.API_BASE}/attendance/manual-requests/${encodeURIComponent(r._id)}/photo" target="_blank" rel="noopener" class="file-chip">📷 View Photo Proof</a>
               ${
                 r.status === 'pending'
                   ? `<div class="flex gap-2">

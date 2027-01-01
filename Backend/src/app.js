@@ -40,10 +40,19 @@ function createApp() {
   // Gzip/deflate compression for ~70% smaller JSON, CSS, and JS payloads on mobile
   app.use(compression({ threshold: 1024 }));
 
-  const allowedOrigins = (process.env.CLIENT_ORIGIN || 'http://localhost:5000')
-    .split(',')
-    .map((o) => o.trim())
-    .filter(Boolean);
+  const defaultProdOrigins = [
+    'https://taskm.midasconstructions.com',
+    'https://distinct-purple-alpaca-47.hostingersite.com',
+  ];
+  const allowedOrigins = [
+    ...new Set([
+      ...(process.env.CLIENT_ORIGIN || 'http://localhost:5000')
+        .split(',')
+        .map((o) => o.trim())
+        .filter(Boolean),
+      ...defaultProdOrigins,
+    ]),
+  ];
 
   app.use(
     cors({
@@ -79,7 +88,7 @@ function createApp() {
       cookie: {
         httpOnly: true,
         secure: isProd,
-        sameSite: isProd && process.env.CROSS_SITE_COOKIES === 'true' ? 'none' : 'lax',
+        sameSite: isProd && process.env.CROSS_SITE_COOKIES !== 'false' ? 'none' : 'lax',
         maxAge: NINETY_DAYS_SEC * 1000, // Stay logged in for 90 days
       },
     })
