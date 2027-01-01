@@ -91,6 +91,7 @@ async function getCurrentUser() {
   } catch (err) {
     // Only treat explicit 401/403 as logged out; don't log out on Render wake-up / network hiccup
     if (err && (err.status === 401 || err.status === 403)) {
+      if (window.ETMS?.clearAuthToken) ETMS.clearAuthToken();
       try {
         localStorage.removeItem('etms_cached_user');
       } catch {
@@ -151,12 +152,13 @@ async function requireRole(expectedRole) {
 
 async function handleLogout() {
   try {
-    localStorage.removeItem('etms_cached_user');
+    await ETMS.apiRequest('/auth/logout', { method: 'POST' });
   } catch {
     // ignore
   }
+  if (window.ETMS?.clearAuthToken) ETMS.clearAuthToken();
   try {
-    await ETMS.apiRequest('/auth/logout', { method: 'POST' });
+    localStorage.removeItem('etms_cached_user');
   } catch {
     // ignore
   }

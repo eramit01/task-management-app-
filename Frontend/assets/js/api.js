@@ -6,6 +6,29 @@ const API_BASE = (() => {
   }
   return '/api/v1';
 })();
+const AUTH_TOKEN_KEY = 'etms_auth_token';
+
+function getAuthToken() {
+  try {
+    return localStorage.getItem(AUTH_TOKEN_KEY) || '';
+  } catch {
+    return '';
+  }
+}
+
+function setAuthToken(token) {
+  try {
+    if (token) localStorage.setItem(AUTH_TOKEN_KEY, token);
+    else localStorage.removeItem(AUTH_TOKEN_KEY);
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function clearAuthToken() {
+  setAuthToken('');
+}
+
 const inFlightGets = new Map();
 
 async function apiRequest(endpoint, options = {}) {
@@ -18,10 +41,14 @@ async function apiRequest(endpoint, options = {}) {
   }
 
   const runFetch = async () => {
+    const token = getAuthToken();
     const config = {
       method,
       credentials: 'include',
-      headers: { ...headers },
+      headers: {
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...headers,
+      },
     };
 
     if (body !== undefined) {
@@ -49,6 +76,7 @@ async function apiRequest(endpoint, options = {}) {
 
         if (!res.ok) {
           if (res.status === 401 && data?.code === 'SESSION_REPLACED' && !window.location.pathname.endsWith('/login.html')) {
+            clearAuthToken();
             try { localStorage.removeItem('etms_cached_user'); } catch { /* ignore */ }
             window.location.replace('/login.html?reason=session_replaced');
           }
@@ -193,6 +221,9 @@ function formatDateTimeIST(isoString) {
 window.ETMS = {
   API_BASE,
   apiRequest,
+  getAuthToken,
+  setAuthToken,
+  clearAuthToken,
   showToast,
   escapeHtml,
   formatTime,

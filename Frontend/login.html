@@ -133,10 +133,14 @@
       try {
         const employeeNumber = document.getElementById('employeeNumber').value.trim().toUpperCase();
         const password = document.getElementById('employeePassword').value;
-        await ETMS.apiRequest('/auth/employee-login', {
+        const res = await ETMS.apiRequest('/auth/employee-login', {
           method: 'POST',
           body: { employeeNumber, password },
         });
+        if (res.token) ETMS.setAuthToken(res.token);
+        if (res.user) {
+          try { localStorage.setItem('etms_cached_user', JSON.stringify(res.user)); } catch {}
+        }
         window.location.href = '/employee/dashboard.html';
       } catch (err) {
         showError(err.message);
@@ -155,10 +159,14 @@
       try {
         const email = document.getElementById('adminEmail').value.trim();
         const password = document.getElementById('adminPassword').value;
-        await ETMS.apiRequest('/auth/admin-login', {
+        const res = await ETMS.apiRequest('/auth/admin-login', {
           method: 'POST',
           body: { email, password },
         });
+        if (res.token) ETMS.setAuthToken(res.token);
+        if (res.user) {
+          try { localStorage.setItem('etms_cached_user', JSON.stringify(res.user)); } catch {}
+        }
         window.location.href = '/admin/dashboard.html';
       } catch (err) {
         showError(err.message);

@@ -1,5 +1,6 @@
 const Employee = require('../models/Employee');
 const Admin = require('../models/Admin');
+const { verifyAuthToken } = require('../utils/tokenUtils');
 
 const userCache = new Map();
 const USER_CACHE_TTL_MS = 60 * 1000; // 60 seconds
@@ -12,20 +13,42 @@ function invalidateUserCache(userId) {
 
 async function requireAuth(req, res, next) {
   try {
-    if (!req.session || !req.session.user) {
+    let id = null;
+    let role = null;
+    let currentSid = null;
+
+    if (req.session && req.session.user) {
+      id = req.session.user.id;
+      role = req.session.user.role;
+      currentSid = req.sessionID;
+    } else {
+      // Cross-domain fallback when browsers block third-party cookies
+      const authHeader = req.headers.authorization || '';
+      const rawToken = authHeader.startsWith('Bearer ')
+        ? authHeader.slice(7).trim()
+        : typeof req.query?.token === 'string'
+        ? req.query.token.trim()
+        : '';
+      const decoded = verifyAuthToken(rawToken);
+      if (decoded) {
+        id = decoded.id;
+        role = decoded.role;
+        currentSid = decoded.sid;
+      }
+    }
+
+    if (!id || !role) {
       return res.status(401).json({
         success: false,
         message: 'Authentication required. Please log in.',
       });
     }
 
-    const { id, role } = req.session.user;
-    const currentSid = req.sessionID;
     const cacheKey = `${role}:${id}`;
     const cached = userCache.get(cacheKey);
     if (cached && Date.now() < cached.expiresAt) {
       if (cached.activeSessionId && cached.activeSessionId !== currentSid) {
-        req.session.destroy(() => {});
+        if (req.session) req.session.destroy(() => {});
         res.clearCookie('etms.sid');
         return res.status(401).json({
           success: false,
@@ -34,6 +57,7 @@ async function requireAuth(req, res, next) {
         });
       }
       req.user = cached.user;
+      req.authSid = currentSid;
       return next();
     }
 
@@ -41,11 +65,11 @@ async function requireAuth(req, res, next) {
       const admin = await Admin.findById(id).select('name email status activeSessionId').lean();
       if (!admin || admin.status !== 'active') {
         userCache.delete(cacheKey);
-        req.session.destroy(() => {});
+        if (req.session) req.session.destroy(() => {});
         return res.status(401).json({ success: false, message: 'Admin session is no longer valid.' });
       }
       if (admin.activeSessionId && admin.activeSessionId !== currentSid) {
-        req.session.destroy(() => {});
+        if (req.session) req.session.destroy(() => {});
         res.clearCookie('etms.sid');
         return res.status(401).json({
           success: false,
@@ -65,6 +89,7 @@ async function requireAuth(req, res, next) {
         expiresAt: Date.now() + USER_CACHE_TTL_MS,
       });
       req.user = userObj;
+      req.authSid = currentSid;
       return next();
     }
 
@@ -74,11 +99,11 @@ async function requireAuth(req, res, next) {
         .lean();
       if (!employee || employee.status !== 'active') {
         userCache.delete(cacheKey);
-        req.session.destroy(() => {});
+        if (req.session) req.session.destroy(() => {});
         return res.status(401).json({ success: false, message: 'Employee account is inactive or not found.' });
       }
       if (employee.activeSessionId && employee.activeSessionId !== currentSid) {
-        req.session.destroy(() => {});
+        if (req.session) req.session.destroy(() => {});
         res.clearCookie('etms.sid');
         return res.status(401).json({
           success: false,
@@ -101,6 +126,7 @@ async function requireAuth(req, res, next) {
         expiresAt: Date.now() + USER_CACHE_TTL_MS,
       });
       req.user = userObj;
+      req.authSid = currentSid;
       return next();
     }
 

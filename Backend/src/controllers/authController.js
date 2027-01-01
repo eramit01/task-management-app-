@@ -3,6 +3,7 @@ const Employee = require('../models/Employee');
 const Admin = require('../models/Admin');
 const { logAudit } = require('../utils/auditLogger');
 const { invalidateUserCache } = require('../middleware/auth');
+const { signAuthToken, verifyAuthToken } = require('../utils/tokenUtils');
 
 function destroySessionInStore(sessionStore, sid) {
   return new Promise((resolve) => {
@@ -128,9 +129,16 @@ async function employeeLogin(req, res, next) {
           },
         });
 
+        const token = signAuthToken({
+          id: employee._id,
+          role: 'employee',
+          sid: newSid,
+        });
+
         return res.json({
           success: true,
           message: 'Login successful',
+          token,
           user: {
             id: employee._id,
             employeeNumber: employee.employeeNumber,
@@ -234,9 +242,16 @@ async function adminLogin(req, res, next) {
           newValue: { replacedPreviousSession: Boolean(previousSessionId && previousSessionId !== newSid) },
         });
 
+        const token = signAuthToken({
+          id: admin._id,
+          role: 'super_admin',
+          sid: newSid,
+        });
+
         return res.json({
           success: true,
           message: 'Admin login successful',
+          token,
           user: {
             id: admin._id,
             name: admin.name,
@@ -253,7 +268,13 @@ async function adminLogin(req, res, next) {
 
 async function logout(req, res, next) {
   try {
-    const actor = req.session?.user;
+    let actor = req.session?.user;
+    if (!actor) {
+      const authHeader = req.headers.authorization || '';
+      const rawToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+      const decoded = verifyAuthToken(rawToken);
+      if (decoded) actor = { id: decoded.id, role: decoded.role, name: '' };
+    }
     req.session.destroy(async (err) => {
       if (err) return next(err);
       res.clearCookie('etms.sid');
