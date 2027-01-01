@@ -179,10 +179,15 @@ const ICONS = {
   download: `<svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>`,
   brand: `<svg viewBox="0 0 24 24" fill="none" stroke="#fbbf24" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>`,
   more: `<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></svg>`,
+  tasks: `<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>`,
+  bell: `<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>`,
+  store: `<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l2-5h14l2 5"/><path d="M3 9v11a1 1 0 0 0 1 1h16a1 1 0 0 0 1-1V9"/><path d="M9 21v-6h6v6"/></svg>`,
+  mapPin: `<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>`,
 };
 
 const EMPLOYEE_NAV = [
-  { key: 'dashboard', label: 'Home', href: '/employee/dashboard.html', icon: ICONS.home },
+  { key: 'dashboard', label: 'My Tasks Today', href: '/employee/dashboard.html', icon: ICONS.home },
+  { key: 'tasks', label: 'Upcoming Tasks', href: '/employee/tasks.html', icon: ICONS.tasks },
   { key: 'attendance', label: 'Attendance', href: '/employee/attendance.html', icon: ICONS.clock },
   { key: 'work', label: 'Work Report', href: '/employee/daily-work.html', icon: ICONS.work },
   { key: 'meetings', label: 'Meetings', href: '/employee/meetings.html', icon: ICONS.meetings },
@@ -191,6 +196,9 @@ const EMPLOYEE_NAV = [
 
 const ADMIN_NAV = [
   { key: 'dashboard', label: 'Dashboard', href: '/admin/dashboard.html', icon: ICONS.dashboard },
+  { key: 'tasks', label: 'Task Planner', href: '/admin/tasks.html', icon: ICONS.tasks },
+  { key: 'stores', label: 'Stores & Geofence', href: '/admin/stores.html', icon: ICONS.store },
+  { key: 'tracking', label: 'Live Tracking', href: '/admin/tracking.html', icon: ICONS.mapPin },
   { key: 'employees', label: 'Employees', href: '/admin/employees.html', icon: ICONS.employees },
   { key: 'attendance', label: 'Attendance', href: '/admin/attendance.html', icon: ICONS.clock },
   { key: 'reports', label: 'Reports', href: '/admin/reports.html', icon: ICONS.reports },
@@ -283,6 +291,10 @@ function renderAppShell({ user, activeKey, pageTitle }) {
         <h1 class="topbar-title">${ETMS.escapeHtml(pageTitle)}</h1>
       </div>
       <div class="topbar-right topbar-desktop-content">
+        <button type="button" class="notif-bell-btn" aria-label="Notifications" title="Notifications" onclick="Auth.openNotificationsModal()">
+          ${ICONS.bell}
+          <span class="notif-badge hidden" data-notif-badge>0</span>
+        </button>
         <button type="button" class="btn btn-secondary btn-sm pwa-install-btn ${isStandaloneMode() ? 'hidden' : ''}" onclick="Auth.triggerPwaInstall()">
           ${ICONS.download} Install App
         </button>
@@ -306,6 +318,10 @@ function renderAppShell({ user, activeKey, pageTitle }) {
           </div>
         </div>
         <div class="mobile-profile-actions">
+          <button type="button" class="mobile-circle-btn notif-mobile-btn" aria-label="Notifications" title="Notifications" onclick="Auth.openNotificationsModal()">
+            ${ICONS.bell}
+            <span class="notif-badge hidden" data-notif-badge>0</span>
+          </button>
           <button type="button" class="mobile-circle-btn pwa-install-btn ${isStandaloneMode() ? 'hidden' : ''}" aria-label="Install App" title="Install App" onclick="Auth.triggerPwaInstall()">
             ${ICONS.download}
           </button>
@@ -343,38 +359,186 @@ function renderAppShell({ user, activeKey, pageTitle }) {
   const mobileNavEl = document.getElementById('app-mobile-nav');
   if (mobileNavEl) {
     if (isAdmin) {
-      // 4 primary admin tabs + center elevated Menu FAB (opens drawer with all 6 admin pages)
-      const [dash, emps, att, reps] = navItems;
-      const moreActive = activeKey === 'meetings' || activeKey === 'settings';
+      // 4 primary admin tabs + center elevated Menu FAB (opens drawer with all admin pages)
+      const dash = navItems.find((i) => i.key === 'dashboard');
+      const tasksNav = navItems.find((i) => i.key === 'tasks');
+      const storesNav = navItems.find((i) => i.key === 'stores');
+      const trackNav = navItems.find((i) => i.key === 'tracking');
+      const moreActive = ['employees', 'attendance', 'reports', 'meetings', 'settings'].includes(activeKey);
       mobileNavEl.innerHTML = `
         <a href="${dash.href}" class="mobile-nav-item ${dash.key === activeKey ? 'active' : ''}">${dash.icon}<span>Home</span></a>
-        <a href="${emps.href}" class="mobile-nav-item ${emps.key === activeKey ? 'active' : ''}">${emps.icon}<span>Team</span></a>
+        <a href="${tasksNav.href}" class="mobile-nav-item ${tasksNav.key === activeKey ? 'active' : ''}">${tasksNav.icon}<span>Tasks</span></a>
         <button type="button" class="mobile-nav-item center-fab ${moreActive ? 'active' : ''}" onclick="Auth.toggleMobileDrawer(true)">
           <span class="fab-circle">${ICONS.dashboard}</span>
           <span>Menu</span>
         </button>
-        <a href="${att.href}" class="mobile-nav-item ${att.key === activeKey ? 'active' : ''}">${att.icon}<span>Attendance</span></a>
-        <a href="${reps.href}" class="mobile-nav-item ${reps.key === activeKey ? 'active' : ''}">${reps.icon}<span>Reports</span></a>
+        <a href="${storesNav.href}" class="mobile-nav-item ${storesNav.key === activeKey ? 'active' : ''}">${storesNav.icon}<span>Stores</span></a>
+        <a href="${trackNav.href}" class="mobile-nav-item ${trackNav.key === activeKey ? 'active' : ''}">${trackNav.icon}<span>Track</span></a>
       `;
     } else {
-      // Employee 5 existing pages with center elevated circular button
-      const [home, att, work, meet, hist] = navItems;
+      // Employee primary tabs: Home (My Tasks Today), Upcoming, Work FAB, Punch, History (Meetings in drawer)
+      const [home, upcoming, att, work, , hist] = navItems;
       mobileNavEl.innerHTML = `
-        <a href="${home.href}" class="mobile-nav-item ${home.key === activeKey ? 'active' : ''}">${home.icon}<span>Home</span></a>
-        <a href="${att.href}" class="mobile-nav-item ${att.key === activeKey ? 'active' : ''}">${att.icon}<span>Punch</span></a>
+        <a href="${home.href}" class="mobile-nav-item ${home.key === activeKey ? 'active' : ''}">${home.icon}<span>Today</span></a>
+        <a href="${upcoming.href}" class="mobile-nav-item ${upcoming.key === activeKey ? 'active' : ''}">${upcoming.icon}<span>Upcoming</span></a>
         <a href="${work.href}" class="mobile-nav-item center-fab ${work.key === activeKey ? 'active' : ''}">
           <span class="fab-circle">${ICONS.work}</span>
           <span>Work</span>
         </a>
-        <a href="${meet.href}" class="mobile-nav-item ${meet.key === activeKey ? 'active' : ''}">${meet.icon}<span>Meetings</span></a>
+        <a href="${att.href}" class="mobile-nav-item ${att.key === activeKey ? 'active' : ''}">${att.icon}<span>Punch</span></a>
         <a href="${hist.href}" class="mobile-nav-item ${hist.key === activeKey ? 'active' : ''}">${hist.icon}<span>History</span></a>
       `;
     }
   }
 
+  ensureNotificationsModal(isAdmin);
+  refreshUnreadNotificationCount();
+  if (!window.__etmsNotifPollStarted) {
+    window.__etmsNotifPollStarted = true;
+    // Visibility-aware polling: skip background tabs to save mobile battery & server load
+    setInterval(() => {
+      if (!document.hidden) refreshUnreadNotificationCount();
+    }, 60000);
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) refreshUnreadNotificationCount();
+    });
+  }
+
   if (deferredInstallPrompt) {
     document.querySelectorAll('.pwa-install-btn').forEach((btn) => btn.classList.remove('hidden'));
   }
+}
+
+function updateNotificationBadges(count) {
+  const num = Number(count) || 0;
+  document.querySelectorAll('[data-notif-badge]').forEach((el) => {
+    if (num > 0) {
+      el.textContent = num > 99 ? '99+' : String(num);
+      el.classList.remove('hidden');
+    } else {
+      el.textContent = '0';
+      el.classList.add('hidden');
+    }
+  });
+}
+
+async function refreshUnreadNotificationCount() {
+  try {
+    const res = await ETMS.apiRequest('/notifications/unread-count', { retries: 0 });
+    updateNotificationBadges(res.unreadCount || 0);
+  } catch {
+    // ignore background poll failures
+  }
+}
+
+function ensureNotificationsModal(isAdmin) {
+  if (document.getElementById('notif-center-modal')) return;
+  const modal = document.createElement('div');
+  modal.id = 'notif-center-modal';
+  modal.className = 'modal-backdrop';
+  modal.innerHTML = `
+    <div class="modal">
+      <div class="modal-header">
+        <div>
+          <h3 class="card-title" style="margin-bottom:2px;">Notifications</h3>
+          <div class="text-xs text-muted">Task assignments, deadlines &amp; daily summaries (IST)</div>
+        </div>
+        <div class="flex gap-2" style="align-items:center;">
+          <button type="button" class="btn btn-outline btn-sm" id="notif-mark-all-btn">Mark all read</button>
+          <button type="button" class="modal-close" onclick="document.getElementById('notif-center-modal').classList.remove('open')">×</button>
+        </div>
+      </div>
+      <div id="notif-center-list" class="notif-list">
+        <p class="text-muted">Loading notifications...</p>
+      </div>
+    </div>
+  `;
+  modal.addEventListener('click', (e) => {
+    if (e.target === modal) modal.classList.remove('open');
+  });
+  document.body.appendChild(modal);
+
+  document.getElementById('notif-mark-all-btn').addEventListener('click', async () => {
+    try {
+      await ETMS.apiRequest('/notifications/read-all', { method: 'PATCH' });
+      updateNotificationBadges(0);
+      await loadNotificationsList(isAdmin);
+    } catch (err) {
+      ETMS.showToast(err.message, 'error');
+    }
+  });
+}
+
+async function loadNotificationsList(isAdmin) {
+  const listEl = document.getElementById('notif-center-list');
+  if (!listEl) return;
+  listEl.innerHTML = '<p class="text-muted">Loading...</p>';
+  try {
+    const res = await ETMS.apiRequest('/notifications?limit=40');
+    updateNotificationBadges(res.unreadCount || 0);
+    const items = res.notifications || [];
+    if (items.length === 0) {
+      listEl.innerHTML = '<div class="empty-state" style="padding:28px 12px;">No notifications yet.</div>';
+      return;
+    }
+    listEl.innerHTML = items
+      .map((n) => {
+        const typeCls =
+          n.type === 'task_urgent' || n.type === 'task_overdue'
+            ? 'notif-danger'
+            : n.type === 'deadline_today' || n.type === 'deadline_tomorrow'
+            ? 'notif-warn'
+            : 'notif-info';
+        const targetHref = isAdmin
+          ? `/admin/tasks.html${n.taskId ? `?taskId=${encodeURIComponent(n.taskId)}` : ''}`
+          : `/employee/dashboard.html${n.taskId ? `?taskId=${encodeURIComponent(n.taskId)}` : ''}`;
+        return `
+          <div class="notif-item ${n.isRead ? '' : 'unread'} ${typeCls}" data-notif-id="${ETMS.escapeHtml(n._id)}" data-href="${targetHref}">
+            <div class="flex-between gap-2">
+              <strong class="notif-title">${ETMS.escapeHtml(n.title)}</strong>
+              <span class="text-xs text-muted" style="white-space:nowrap;">${ETMS.formatDateTimeIST(n.createdAt)}</span>
+            </div>
+            <div class="text-sm" style="margin-top:4px;color:var(--text-secondary);">${ETMS.escapeHtml(n.message)}</div>
+          </div>
+        `;
+      })
+      .join('');
+
+    listEl.querySelectorAll('.notif-item').forEach((el) => {
+      el.addEventListener('click', async () => {
+        const id = el.dataset.notifId;
+        const href = el.dataset.href;
+        if (el.classList.contains('unread')) {
+          try {
+            await ETMS.apiRequest(`/notifications/${id}/read`, { method: 'PATCH' });
+            el.classList.remove('unread');
+            refreshUnreadNotificationCount();
+          } catch {
+            // ignore
+          }
+        }
+        if (href) {
+          window.location.href = href;
+        }
+      });
+    });
+  } catch (err) {
+    listEl.innerHTML = `<p class="text-danger">${ETMS.escapeHtml(err.message)}</p>`;
+  }
+}
+
+function openNotificationsModal() {
+  const modal = document.getElementById('notif-center-modal');
+  if (!modal) return;
+  modal.classList.add('open');
+  const cached = (() => {
+    try {
+      return JSON.parse(localStorage.getItem('etms_cached_user') || 'null');
+    } catch {
+      return null;
+    }
+  })();
+  loadNotificationsList(cached?.role === 'super_admin');
 }
 
 window.Auth = {
@@ -384,4 +548,6 @@ window.Auth = {
   renderAppShell,
   toggleMobileDrawer,
   triggerPwaInstall,
+  openNotificationsModal,
+  refreshUnreadNotificationCount,
 };

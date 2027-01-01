@@ -20,19 +20,38 @@ async function requireAuth(req, res, next) {
     }
 
     const { id, role } = req.session.user;
+    const currentSid = req.sessionID;
     const cacheKey = `${role}:${id}`;
     const cached = userCache.get(cacheKey);
     if (cached && Date.now() < cached.expiresAt) {
+      if (cached.activeSessionId && cached.activeSessionId !== currentSid) {
+        req.session.destroy(() => {});
+        res.clearCookie('etms.sid');
+        return res.status(401).json({
+          success: false,
+          code: 'SESSION_REPLACED',
+          message: 'You were signed out because your account was logged in on another device.',
+        });
+      }
       req.user = cached.user;
       return next();
     }
 
     if (role === 'super_admin') {
-      const admin = await Admin.findById(id).select('name email status').lean();
+      const admin = await Admin.findById(id).select('name email status activeSessionId').lean();
       if (!admin || admin.status !== 'active') {
         userCache.delete(cacheKey);
         req.session.destroy(() => {});
         return res.status(401).json({ success: false, message: 'Admin session is no longer valid.' });
+      }
+      if (admin.activeSessionId && admin.activeSessionId !== currentSid) {
+        req.session.destroy(() => {});
+        res.clearCookie('etms.sid');
+        return res.status(401).json({
+          success: false,
+          code: 'SESSION_REPLACED',
+          message: 'You were signed out because your account was logged in on another device.',
+        });
       }
       const userObj = {
         id: admin._id,
@@ -40,19 +59,32 @@ async function requireAuth(req, res, next) {
         email: admin.email,
         role: 'super_admin',
       };
-      userCache.set(cacheKey, { user: userObj, expiresAt: Date.now() + USER_CACHE_TTL_MS });
+      userCache.set(cacheKey, {
+        user: userObj,
+        activeSessionId: admin.activeSessionId || currentSid,
+        expiresAt: Date.now() + USER_CACHE_TTL_MS,
+      });
       req.user = userObj;
       return next();
     }
 
     if (role === 'employee') {
       const employee = await Employee.findById(id)
-        .select('employeeNumber name department designation requiredWorkingHours status')
+        .select('employeeNumber name department designation requiredWorkingHours status activeSessionId')
         .lean();
       if (!employee || employee.status !== 'active') {
         userCache.delete(cacheKey);
         req.session.destroy(() => {});
         return res.status(401).json({ success: false, message: 'Employee account is inactive or not found.' });
+      }
+      if (employee.activeSessionId && employee.activeSessionId !== currentSid) {
+        req.session.destroy(() => {});
+        res.clearCookie('etms.sid');
+        return res.status(401).json({
+          success: false,
+          code: 'SESSION_REPLACED',
+          message: 'You were signed out because your account was logged in on another device.',
+        });
       }
       const userObj = {
         id: employee._id,
@@ -63,7 +95,11 @@ async function requireAuth(req, res, next) {
         requiredWorkingHours: employee.requiredWorkingHours ?? 8,
         role: 'employee',
       };
-      userCache.set(cacheKey, { user: userObj, expiresAt: Date.now() + USER_CACHE_TTL_MS });
+      userCache.set(cacheKey, {
+        user: userObj,
+        activeSessionId: employee.activeSessionId || currentSid,
+        expiresAt: Date.now() + USER_CACHE_TTL_MS,
+      });
       req.user = userObj;
       return next();
     }

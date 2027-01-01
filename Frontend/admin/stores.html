@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#15803d" />
+  <title>Stores &amp; Geofencing – TaskPulse Admin</title>
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="icon" href="/assets/images/icon-192.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <link rel="stylesheet" href="/assets/css/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar" id="app-sidebar"></aside>
+    <div class="main-area">
+      <header class="topbar" id="app-topbar"></header>
+      <main class="page-content">
+        <div class="flex-between flex-wrap gap-2 mb-3">
+          <div>
+            <h2 style="margin-bottom:2px;">Stores &amp; Geofencing</h2>
+            <p class="text-muted text-sm" style="margin-bottom:0;">Manage store locations, punch-in radii, manual approvals &amp; rejected attempts.</p>
+          </div>
+          <div class="flex gap-2">
+            <a href="/admin/employees.html" class="btn btn-outline btn-sm">Assign Employees</a>
+            <button type="button" class="btn btn-primary btn-sm" id="btn-add-store">+ Add Store</button>
+          </div>
+        </div>
+
+        <div class="tab-bar" id="stores-tabs">
+          <button type="button" class="tab-btn active" data-tab="stores">Stores</button>
+          <button type="button" class="tab-btn" data-tab="approvals">Manual Approvals <span class="badge badge-red hidden" id="approvals-pending-badge">0</span></button>
+          <button type="button" class="tab-btn" data-tab="by-store">Attendance by Store</button>
+          <button type="button" class="tab-btn" data-tab="rejected">Rejected Attempts</button>
+        </div>
+
+        <!-- TAB 1: STORES -->
+        <section id="stores-panel-stores">
+          <div class="card">
+            <div class="table-wrap desktop-table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Store Name</th>
+                    <th>Address</th>
+                    <th>Coordinates</th>
+                    <th>Radius</th>
+                    <th>Employees</th>
+                    <th>Status</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="stores-tbody">
+                  <tr><td colspan="7" class="text-muted">Loading stores...</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <div class="mobile-card-list" id="stores-mobile-cards">
+              <p class="text-muted">Loading stores...</p>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 2: MANUAL APPROVALS -->
+        <section id="stores-panel-approvals" class="hidden">
+          <div class="card mb-3">
+            <div class="flex gap-2 flex-wrap">
+              <select id="ap-status-filter" class="form-control" style="max-width:200px;">
+                <option value="pending" selected>Pending Only</option>
+                <option value="">All Statuses</option>
+                <option value="approved">Approved</option>
+                <option value="rejected">Rejected</option>
+              </select>
+            </div>
+          </div>
+          <div class="card">
+            <div id="approvals-list" class="task-card-list">
+              <p class="text-muted">Loading manual requests...</p>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 3: ATTENDANCE BY STORE -->
+        <section id="stores-panel-by-store" class="hidden">
+          <div class="card mb-3">
+            <div class="grid grid-3" style="gap:10px;">
+              <div>
+                <label class="form-label" for="sr-month">Month</label>
+                <input type="month" id="sr-month" class="form-control" />
+              </div>
+              <div>
+                <label class="form-label" for="sr-date">Or Specific Date</label>
+                <input type="date" id="sr-date" class="form-control" />
+              </div>
+              <div>
+                <label class="form-label" for="sr-store">Filter Store</label>
+                <select id="sr-store" class="form-control"><option value="">All Stores</option></select>
+              </div>
+            </div>
+          </div>
+          <div class="card mb-3">
+            <div class="card-header"><h3 class="card-title">Summary by Store</h3></div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Store</th>
+                    <th>Radius</th>
+                    <th>Total Punches</th>
+                    <th>Late</th>
+                    <th>Manual Approved</th>
+                    <th>Avg Distance</th>
+                  </tr>
+                </thead>
+                <tbody id="sr-summary-tbody">
+                  <tr><td colspan="6" class="text-muted">Loading...</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 4: REJECTED ATTEMPTS -->
+        <section id="stores-panel-rejected" class="hidden">
+          <div class="card mb-3">
+            <div class="grid grid-3" style="gap:10px;">
+              <div>
+                <label class="form-label" for="rej-date">Date</label>
+                <input type="date" id="rej-date" class="form-control" />
+              </div>
+              <div>
+                <label class="form-label" for="rej-store">Nearest Store</label>
+                <select id="rej-store" class="form-control"><option value="">All Stores</option></select>
+              </div>
+              <div>
+                <label class="form-label" for="rej-reason">Reason</label>
+                <select id="rej-reason" class="form-control">
+                  <option value="">All Reasons</option>
+                  <option value="OUTSIDE_RADIUS">Outside Radius</option>
+                  <option value="POOR_GPS_ACCURACY">Poor GPS Accuracy</option>
+                  <option value="NO_ASSIGNED_STORES">No Assigned Stores</option>
+                  <option value="GPS_UNAVAILABLE">GPS Unavailable</option>
+                  <option value="IP_BLOCKED">IP Blocked</option>
+                </select>
+              </div>
+            </div>
+          </div>
+          <div class="card">
+            <div class="table-wrap desktop-table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Time (IST)</th>
+                    <th>Employee</th>
+                    <th>Nearest Store</th>
+                    <th>Reason</th>
+                    <th>Distance / Allowed</th>
+                    <th>GPS Accuracy</th>
+                    <th>Message</th>
+                  </tr>
+                </thead>
+                <tbody id="rej-tbody">
+                  <tr><td colspan="7" class="text-muted">Loading...</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <div class="mobile-card-list" id="rej-mobile-cards"></div>
+          </div>
+        </section>
+      </main>
+    </div>
+    <nav class="mobile-nav" id="app-mobile-nav"></nav>
+  </div>
+
+  <!-- Add / Edit Store Modal with Interactive Map -->
+  <div class="modal-backdrop" id="store-modal">
+    <div class="modal modal-lg">
+      <div class="modal-header">
+        <h3 class="card-title" id="store-modal-title">Add Store</h3>
+        <button type="button" class="modal-close" onclick="document.getElementById('store-modal').classList.remove('open')">×</button>
+      </div>
+      <form id="store-form">
+        <input type="hidden" id="sf-id" />
+        <div class="grid grid-2">
+          <div class="form-group">
+            <label class="form-label" for="sf-name">Store Name *</label>
+            <input type="text" id="sf-name" class="form-control" required placeholder="e.g., Andheri West Store" />
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="sf-radius">Allowed Radius (metres) *</label>
+            <input type="number" id="sf-radius" class="form-control" min="10" max="50000" value="100" required />
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="sf-address">Address / Search Location</label>
+          <div class="flex gap-2">
+            <input type="text" id="sf-address" class="form-control" placeholder="Search address or landmark..." />
+            <button type="button" class="btn btn-outline btn-sm" id="sf-search-btn" style="white-space:nowrap;">Search</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="sf-my-loc-btn" style="white-space:nowrap;">My Location</button>
+          </div>
+        </div>
+
+        <div id="store-map-picker" style="height:280px;border-radius:10px;border:1px solid var(--border);margin-bottom:12px;z-index:1;"></div>
+        <div class="text-xs text-muted mb-2">Tip: Drag the pin or tap anywhere on the map to adjust location. The green circle shows the exact punch-in radius.</div>
+
+        <div class="grid grid-2 mb-3">
+          <div class="form-group" style="margin-bottom:0;">
+            <label class="form-label" for="sf-lat">Latitude *</label>
+            <input type="number" step="any" id="sf-lat" class="form-control" required />
+          </div>
+          <div class="form-group" style="margin-bottom:0;">
+            <label class="form-label" for="sf-lng">Longitude *</label>
+            <input type="number" step="any" id="sf-lng" class="form-control" required />
+          </div>
+        </div>
+
+        <div class="flex gap-2" style="justify-content:flex-end;">
+          <button type="button" class="btn btn-outline" onclick="document.getElementById('store-modal').classList.remove('open')">Cancel</button>
+          <button type="submit" class="btn btn-primary" id="sf-save-btn">Save Store</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="/assets/js/api.js"></script>
+  <script src="/assets/js/auth.js"></script>
+  <script src="/assets/js/admin-stores.js"></script>
+</body>
+</html>

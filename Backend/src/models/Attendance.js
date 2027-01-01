@@ -18,7 +18,7 @@ const punchVerificationSchema = new mongoose.Schema(
     gpsCheckEnabled: { type: Boolean, default: true },
     status: {
       type: String,
-      enum: ['verified', 'bypassed', 'corrected', 'failed'],
+      enum: ['verified', 'bypassed', 'corrected', 'failed', 'manual_approved'],
       default: 'verified',
     },
   },
@@ -29,6 +29,9 @@ const punchRecordSchema = new mongoose.Schema(
   {
     timestamp: { type: Date, default: null },
     ipAddress: { type: String, default: null },
+    storeId: { type: mongoose.Schema.Types.ObjectId, ref: 'Store', default: null },
+    storeName: { type: String, trim: true, default: '' },
+    manualApprovalId: { type: mongoose.Schema.Types.ObjectId, ref: 'ManualPunchRequest', default: null },
     location: { type: punchLocationSchema, default: null },
     verification: { type: punchVerificationSchema, default: null },
   },
@@ -107,5 +110,6 @@ const attendanceSchema = new mongoose.Schema(
 attendanceSchema.index({ employeeId: 1, date: 1 }, { unique: true });
 attendanceSchema.index({ date: 1 });
 attendanceSchema.index({ status: 1 });
+attendanceSchema.index({ 'punchIn.storeId': 1, date: 1 });
 
 module.exports = mongoose.model('Attendance', attendanceSchema);

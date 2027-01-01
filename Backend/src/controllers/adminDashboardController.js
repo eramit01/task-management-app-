@@ -483,6 +483,8 @@ async function updateOfficeSettings(req, res, next) {
       allowedPublicIPs,
       ipVerificationEnabled,
       gpsVerificationEnabled,
+      maxGpsAccuracyMeters,
+      locationTracking,
       officeStartTime,
       officeCloseTime,
       lateThresholdTime,
@@ -509,6 +511,22 @@ async function updateOfficeSettings(req, res, next) {
     }
     if (ipVerificationEnabled !== undefined) settings.ipVerificationEnabled = Boolean(ipVerificationEnabled);
     if (gpsVerificationEnabled !== undefined) settings.gpsVerificationEnabled = Boolean(gpsVerificationEnabled);
+    if (maxGpsAccuracyMeters !== undefined) {
+      const acc = Math.round(Number(maxGpsAccuracyMeters));
+      if (Number.isFinite(acc) && acc >= 10 && acc <= 5000) {
+        settings.maxGpsAccuracyMeters = acc;
+      }
+    }
+    if (locationTracking && typeof locationTracking === 'object') {
+      const cur = settings.locationTracking || {};
+      settings.locationTracking = {
+        enabled: locationTracking.enabled !== undefined ? Boolean(locationTracking.enabled) : cur.enabled ?? true,
+        intervalMinutes: locationTracking.intervalMinutes !== undefined ? Math.min(60, Math.max(1, Number(locationTracking.intervalMinutes) || 5)) : cur.intervalMinutes ?? 5,
+        outsideRadiusAlertMinutes: locationTracking.outsideRadiusAlertMinutes !== undefined ? Math.min(240, Math.max(1, Number(locationTracking.outsideRadiusAlertMinutes) || 15)) : cur.outsideRadiusAlertMinutes ?? 15,
+        locationOffAlertMinutes: locationTracking.locationOffAlertMinutes !== undefined ? Math.min(240, Math.max(1, Number(locationTracking.locationOffAlertMinutes) || 15)) : cur.locationOffAlertMinutes ?? 15,
+        retentionDays: locationTracking.retentionDays !== undefined ? Math.min(365, Math.max(1, Number(locationTracking.retentionDays) || 30)) : cur.retentionDays ?? 30,
+      };
+    }
     if (officeStartTime !== undefined) settings.officeStartTime = String(officeStartTime);
     if (officeCloseTime !== undefined) settings.officeCloseTime = String(officeCloseTime);
     if (lateThresholdTime !== undefined) settings.lateThresholdTime = String(lateThresholdTime);

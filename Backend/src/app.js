@@ -1,6 +1,7 @@
 const fs = require('fs');
 const path = require('path');
 const express = require('express');
+const compression = require('compression');
 const cors = require('cors');
 const helmet = require('helmet');
 const session = require('express-session');
@@ -8,6 +9,18 @@ const MongoStore = require('connect-mongo');
 const apiRoutes = require('./routes');
 const { apiRateLimiter } = require('./middleware/rateLimiter');
 const { notFoundHandler, errorHandler } = require('./middleware/errorHandler');
+const { setNotificationHooks } = require('./controllers/taskController');
+const { setRecurringNotificationHook } = require('./services/recurringTaskService');
+const notificationService = require('./services/notificationService');
+
+// Wire task & recurring notification hooks once
+setNotificationHooks({
+  notifyTaskAssigned: notificationService.notifyTaskAssigned,
+  notifyTaskReassigned: notificationService.notifyTaskReassigned,
+  notifyTaskUpdated: notificationService.notifyTaskUpdated,
+  notifyTaskCancelled: notificationService.notifyTaskCancelled,
+});
+setRecurringNotificationHook(notificationService.notifyRecurringTaskCreated);
 
 function createApp() {
   const app = express();
@@ -20,9 +33,12 @@ function createApp() {
 
   app.use(
     helmet({
-      contentSecurityPolicy: false, // Allow Google Fonts & inline PWA scripts cleanly
+      contentSecurityPolicy: false, // Allow Google Fonts, Leaflet tiles & inline PWA scripts cleanly
     })
   );
+
+  // Gzip/deflate compression for ~70% smaller JSON, CSS, and JS payloads on mobile
+  app.use(compression({ threshold: 1024 }));
 
   const allowedOrigins = (process.env.CLIENT_ORIGIN || 'http://localhost:5000')
     .split(',')
@@ -78,7 +94,19 @@ function createApp() {
   const repoFrontendDir = path.resolve(__dirname, '../../Frontend');
   const frontendDir = fs.existsSync(bundledPublicDir) ? bundledPublicDir : repoFrontendDir;
 
-  app.use(express.static(frontendDir, { extensions: ['html'] }));
+  app.use(
+    express.static(frontendDir, {
+      extensions: ['html'],
+      etag: true,
+      setHeaders(res, filePath) {
+        if (filePath.endsWith('.html') || filePath.endsWith('service-worker.js')) {
+          res.setHeader('Cache-Control', 'no-cache');
+        } else {
+          res.setHeader('Cache-Control', 'public, max-age=300');
+        }
+      },
+    })
+  );
 
   app.get('/', (req, res) => {
     res.sendFile(path.join(frontendDir, 'index.html'));

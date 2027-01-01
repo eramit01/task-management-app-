@@ -61,7 +61,39 @@
                   <input type="number" id="s-radius" class="form-control" min="10" />
                 </div>
               </div>
-              <button type="button" class="btn btn-outline btn-sm mb-4" id="btn-use-gps">Use My Current GPS Coordinates</button>
+              <button type="button" class="btn btn-outline btn-sm mb-3" id="btn-use-gps">Use My Current GPS Coordinates</button>
+
+              <div class="form-group">
+                <label class="form-label" for="s-max-gps-acc">Max Allowed GPS Accuracy for Punch In (metres)</label>
+                <input type="number" id="s-max-gps-acc" class="form-control" min="10" max="5000" value="150" />
+                <div class="text-xs text-muted mt-1">If an employee's GPS accuracy is worse than this limit, they will be asked to retry instead of silently allowed or blocked.</div>
+              </div>
+
+              <div style="border-top:1px solid var(--border);margin:14px 0;padding-top:14px;">
+                <h4 style="font-size:14px;margin-bottom:10px;">Employee Location Tracking Settings</h4>
+                <label class="checkbox-label mb-3">
+                  <input type="checkbox" id="s-track-enabled" checked />
+                  <span>Enable Location Tracking Between Punch In &amp; Punch Out</span>
+                </label>
+                <div class="grid grid-2">
+                  <div class="form-group">
+                    <label class="form-label" for="s-track-interval">Record Interval (minutes)</label>
+                    <input type="number" id="s-track-interval" class="form-control" min="1" max="60" value="5" />
+                  </div>
+                  <div class="form-group">
+                    <label class="form-label" for="s-track-retention">Auto-Delete History After (days)</label>
+                    <input type="number" id="s-track-retention" class="form-control" min="1" max="365" value="30" />
+                  </div>
+                  <div class="form-group">
+                    <label class="form-label" for="s-track-outside">Alert if Outside Radius (minutes)</label>
+                    <input type="number" id="s-track-outside" class="form-control" min="1" max="240" value="15" />
+                  </div>
+                  <div class="form-group">
+                    <label class="form-label" for="s-track-off">Alert if Location Off / Offline (minutes)</label>
+                    <input type="number" id="s-track-off" class="form-control" min="1" max="240" value="15" />
+                  </div>
+                </div>
+              </div>
 
               <div class="grid grid-3">
                 <div class="form-group">

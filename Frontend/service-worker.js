@@ -1,4 +1,4 @@
-const CACHE_NAME = 'etms-pwa-v14';
+const CACHE_NAME = 'etms-pwa-v20';
 const STATIC_ASSETS = [
   '/',
   '/index.html',

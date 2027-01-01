@@ -1,12 +1,23 @@
+const mongoose = require('mongoose');
+const bcrypt = require('bcryptjs');
 const Employee = require('../models/Employee');
+const Store = require('../models/Store');
 const Attendance = require('../models/Attendance');
 const DailyReport = require('../models/DailyReport');
 const { logAudit } = require('../utils/auditLogger');
 const { invalidateUserCache } = require('../middleware/auth');
 
+async function resolveAssignedStores(rawStoreIds) {
+  if (!Array.isArray(rawStoreIds)) return [];
+  const validIds = rawStoreIds.filter((id) => mongoose.Types.ObjectId.isValid(id));
+  if (validIds.length === 0) return [];
+  const stores = await Store.find({ _id: { $in: validIds } }).select('_id').lean();
+  return stores.map((s) => s._id);
+}
+
 async function createEmployee(req, res, next) {
   try {
-    const { employeeNumber, name, department, designation, joiningDate, contactNumber, requiredWorkingHours } = req.body || {};
+    const { employeeNumber, name, password, department, designation, joiningDate, contactNumber, requiredWorkingHours, assignedStores } = req.body || {};
 
     if (!employeeNumber || !name) {
       return res.status(400).json({
@@ -27,17 +38,37 @@ async function createEmployee(req, res, next) {
     const parsedHours = Number(requiredWorkingHours);
     const validHours = !Number.isNaN(parsedHours) && parsedHours >= 0.5 && parsedHours <= 24 ? parsedHours : 8;
 
+    let storeIds = await resolveAssignedStores(assignedStores);
+    if (storeIds.length === 0 && assignedStores === undefined) {
+      const defaultStore = await Store.findOne({ isDefaultMigrated: true, status: 'active' }).select('_id').lean();
+      if (defaultStore) storeIds = [defaultStore._id];
+    }
+
+    const rawPassword = password !== undefined && String(password).trim() ? String(password).trim() : normalizedNum;
+    if (rawPassword.length < 4) {
+      return res.status(400).json({
+        success: false,
+        message: 'Password must be at least 4 characters long.',
+      });
+    }
+    const passwordHash = await bcrypt.hash(rawPassword, 10);
+
     const employee = await Employee.create({
       employeeNumber: normalizedNum,
       name: String(name).trim(),
+      passwordHash,
       department: department ? String(department).trim() : '',
       designation: designation ? String(designation).trim() : '',
       joiningDate: joiningDate ? new Date(joiningDate) : new Date(),
       contactNumber: contactNumber ? String(contactNumber).trim() : '',
       requiredWorkingHours: validHours,
+      assignedStores: storeIds,
       role: 'employee',
       status: 'active',
     });
+
+    const safeEmployee = employee.toObject();
+    delete safeEmployee.passwordHash;
 
     await logAudit({
       req,
@@ -53,7 +84,7 @@ async function createEmployee(req, res, next) {
     return res.status(201).json({
       success: true,
       message: 'Employee created successfully.',
-      employee,
+      employee: safeEmployee,
     });
   } catch (err) {
     return next(err);
@@ -76,7 +107,10 @@ async function listEmployees(req, res, next) {
       ];
     }
 
-    const employees = await Employee.find(query).sort({ employeeNumber: 1 }).lean();
+    const employees = await Employee.find(query)
+      .populate('assignedStores', 'name radiusMeters status')
+      .sort({ employeeNumber: 1 })
+      .lean();
     return res.json({ success: true, employees });
   } catch (err) {
     return next(err);
@@ -134,7 +168,7 @@ async function updateEmployee(req, res, next) {
       contactNumber: employee.contactNumber,
     };
 
-    const { employeeNumber, name, department, designation, joiningDate, contactNumber, requiredWorkingHours } = req.body || {};
+    const { employeeNumber, name, password, department, designation, joiningDate, contactNumber, requiredWorkingHours, assignedStores } = req.body || {};
 
     if (employeeNumber !== undefined) {
       const normalizedNum = String(employeeNumber).trim().toUpperCase();
@@ -163,6 +197,20 @@ async function updateEmployee(req, res, next) {
         });
       }
       employee.requiredWorkingHours = parsedHours;
+    }
+    if (assignedStores !== undefined) {
+      employee.assignedStores = await resolveAssignedStores(assignedStores);
+    }
+    if (password !== undefined && String(password).trim() !== '') {
+      const nextPass = String(password).trim();
+      if (nextPass.length < 4) {
+        return res.status(400).json({
+          success: false,
+          message: 'Password must be at least 4 characters long.',
+        });
+      }
+      employee.passwordHash = await bcrypt.hash(nextPass, 10);
+      employee.activeSessionId = null; // Force re-login with new password
     }
 
     await employee.save();

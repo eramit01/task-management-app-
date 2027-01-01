@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#15803d" />
+  <title>My Tasks &amp; Upcoming – TaskPulse</title>
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="icon" href="/assets/images/icon-192.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="/assets/css/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar" id="app-sidebar"></aside>
+    <div class="main-area">
+      <header class="topbar" id="app-topbar"></header>
+      <main class="page-content">
+        <div class="flex-between flex-wrap mb-3">
+          <div>
+            <h2 style="margin-bottom:2px;">My Tasks</h2>
+            <p class="text-muted text-sm" style="margin-bottom:0;">Track today's work, overdue items, and upcoming schedule (IST).</p>
+          </div>
+          <div class="flex gap-2" id="upcoming-month-wrap" style="display:none;">
+            <input type="month" id="upcoming-month-input" class="form-control" style="width:auto;" />
+          </div>
+        </div>
+
+        <div class="tab-bar" id="emp-tasks-tabs">
+          <button type="button" class="tab-btn active" data-tab="today">My Tasks Today</button>
+          <button type="button" class="tab-btn" data-tab="week">Upcoming Week</button>
+          <button type="button" class="tab-btn" data-tab="month">Upcoming Month</button>
+        </div>
+
+        <div class="card">
+          <div id="emp-tasks-container">
+            <p class="text-muted">Loading tasks...</p>
+          </div>
+        </div>
+      </main>
+    </div>
+    <nav class="mobile-nav" id="app-mobile-nav"></nav>
+  </div>
+
+  <script src="/assets/js/api.js"></script>
+  <script src="/assets/js/auth.js"></script>
+  <script src="/assets/js/employee-tasks.js"></script>
+  <script>
+    (async () => {
+      const user = await Auth.requireRole('employee');
+      if (!user) return;
+      Auth.renderAppShell({ user, activeKey: 'tasks', pageTitle: 'My Tasks & Upcoming' });
+
+      const todayIST = ETMS.getTodayDateString();
+      const monthInput = document.getElementById('upcoming-month-input');
+      const monthWrap = document.getElementById('upcoming-month-wrap');
+      monthInput.value = todayIST.slice(0, 7);
+
+      const urlParams = new URLSearchParams(window.location.search);
+      let currentTab = ['today', 'week', 'month'].includes(urlParams.get('tab'))
+        ? urlParams.get('tab')
+        : 'week';
+
+      async function loadCurrentTab() {
+        document.querySelectorAll('#emp-tasks-tabs .tab-btn').forEach((btn) => {
+          btn.classList.toggle('active', btn.dataset.tab === currentTab);
+        });
+        monthWrap.style.display = currentTab === 'month' ? 'flex' : 'none';
+
+        if (currentTab === 'today') {
+          await EmployeeTasks.renderTodayTasksInto('emp-tasks-container', { onRefresh: loadCurrentTab });
+        } else if (currentTab === 'week') {
+          EmployeeTasks.setOnUpdated(loadCurrentTab);
+          await EmployeeTasks.renderUpcomingTasksInto('emp-tasks-container', { range: 'week' });
+        } else {
+          EmployeeTasks.setOnUpdated(loadCurrentTab);
+          await EmployeeTasks.renderUpcomingTasksInto('emp-tasks-container', { range: 'month', month: monthInput.value });
+        }
+      }
+
+      document.querySelectorAll('#emp-tasks-tabs .tab-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          currentTab = btn.dataset.tab;
+          loadCurrentTab();
+        });
+      });
+
+      monthInput.addEventListener('change', () => {
+        if (currentTab === 'month') loadCurrentTab();
+      });
+
+      await loadCurrentTab();
+      EmployeeTasks.checkDeepLinkTask();
+    })();
+  </script>
+</body>
+</html>

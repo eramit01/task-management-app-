@@ -32,6 +32,19 @@ const officeSettingsSchema = new mongoose.Schema(
       type: Boolean,
       default: false,
     },
+    maxGpsAccuracyMeters: {
+      type: Number,
+      default: 150,
+      min: 10,
+      max: 5000,
+    },
+    locationTracking: {
+      enabled: { type: Boolean, default: true },
+      intervalMinutes: { type: Number, default: 5, min: 1, max: 60 },
+      outsideRadiusAlertMinutes: { type: Number, default: 15, min: 1, max: 240 },
+      locationOffAlertMinutes: { type: Number, default: 15, min: 1, max: 240 },
+      retentionDays: { type: Number, default: 30, min: 1, max: 365 },
+    },
     officeStartTime: {
       type: String,
       default: '10:00',

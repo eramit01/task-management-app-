@@ -16,6 +16,25 @@ const {
   adminListReports,
   adminGetReport,
 } = require('../controllers/reportController');
+const adminTaskRoutes = require('./adminTaskRoutes');
+const {
+  adminListStores,
+  adminCreateStore,
+  adminUpdateStore,
+  adminUpdateStoreStatus,
+  adminBulkAssignStores,
+} = require('../controllers/storeController');
+const {
+  adminListManualPunchRequests,
+  adminReviewManualPunchRequest,
+  adminStoreAttendanceReport,
+  adminRejectedAttemptsReport,
+} = require('../controllers/manualPunchController');
+const {
+  adminGetLiveLocations,
+  adminGetRouteHistory,
+  adminGetLocationAccessLogs,
+} = require('../controllers/locationTrackingController');
 const {
   getDashboardSummary,
   getDashboardActivity,
@@ -51,16 +70,35 @@ router.patch('/employees/:id', updateEmployee);
 router.patch('/employees/:id/status', updateEmployeeStatus);
 
 // Attendance
+router.get('/attendance/manual-requests', adminListManualPunchRequests);
+router.patch('/attendance/manual-requests/:id', adminReviewManualPunchRequest);
 router.get('/attendance', adminListAttendance);
 router.get('/attendance/:id', adminGetAttendance);
 router.patch('/attendance/:id/correct', adminCorrectAttendance);
 
 // Reports & Exports (static paths before :id)
+router.get('/reports/by-store', adminStoreAttendanceReport);
+router.get('/reports/rejected-attempts', adminRejectedAttemptsReport);
 router.get('/reports/attendance', getAttendanceReport);
 router.get('/reports/work', getWorkReport);
 router.get('/reports/export', exportReport);
 router.get('/reports', adminListReports);
 router.get('/reports/:id', adminGetReport);
+
+// Stores & Bulk Store Assignment
+router.get('/stores', adminListStores);
+router.post('/stores', adminCreateStore);
+router.post('/stores/bulk-assign', adminBulkAssignStores);
+router.patch('/stores/:id', adminUpdateStore);
+router.patch('/stores/:id/status', adminUpdateStoreStatus);
+
+// Location Tracking (Live Map, Route History & Access Audit Log)
+router.get('/tracking/live', adminGetLiveLocations);
+router.get('/tracking/route', adminGetRouteHistory);
+router.get('/tracking/access-logs', adminGetLocationAccessLogs);
+
+// Tasks (Planning, Tracking, Recurring, Dashboard)
+router.use('/tasks', adminTaskRoutes);
 
 // Office Settings, Push & Audit Logs
 router.get('/settings/office', getOfficeSettings);

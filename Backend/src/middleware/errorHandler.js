@@ -32,9 +32,10 @@ function errorHandler(err, req, res, next) {
   }
 
   const status = err.statusCode || 500;
+  const isProd = process.env.NODE_ENV === 'production';
   res.status(status).json({
     success: false,
-    message: err.message || 'Internal server error',
+    message: status >= 500 && isProd ? 'Internal server error. Please try again.' : err.message || 'Internal server error',
   });
 }
 

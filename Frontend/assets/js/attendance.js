@@ -12,6 +12,7 @@
   const detailsBox = document.getElementById('today-details-box');
 
   let currentConfig = null;
+  let currentTodayPayload = null;
 
   function updateClock() {
     const now = new Date();
@@ -60,6 +61,15 @@
       const data = await ETMS.apiRequest('/attendance/today');
       const att = data.attendance;
       currentConfig = data.verificationConfig;
+      currentTodayPayload = data;
+
+      if (window.EmployeeLocation) {
+        EmployeeLocation.syncTrackingState({
+          attendance: data.attendance,
+          locationConsent: data.locationConsent,
+          trackingConfig: data.trackingConfig,
+        });
+      }
 
       if (!att || !att.punchIn?.timestamp) {
         badgeEl.innerHTML = ETMS.statusBadge('Not Punched In');
@@ -112,18 +122,24 @@
     btn.textContent = 'Verifying location...';
     feedbackEl.innerHTML = '';
 
+    let lastCoords = {};
     try {
       const gpsRequired = Boolean(currentConfig?.gpsVerificationEnabled);
-      const coords = await getBrowserPosition(gpsRequired);
+      lastCoords = window.EmployeeLocation
+        ? await EmployeeLocation.getBrowserPositionStrict(gpsRequired)
+        : await getBrowserPosition(gpsRequired);
 
       const endpoint = isIn ? '/attendance/punch-in' : '/attendance/punch-out';
-      const body = earlyOutReason ? { ...coords, earlyOutReason } : coords;
+      const body = earlyOutReason ? { ...lastCoords, earlyOutReason } : lastCoords;
       const res = await ETMS.apiRequest(endpoint, {
         method: 'POST',
         body,
       });
 
       document.getElementById('early-out-modal').classList.remove('open');
+      if (!isIn && window.EmployeeLocation) {
+        EmployeeLocation.stopTrackingLoop();
+      }
       ETMS.showToast(res.message, 'success');
       feedbackEl.innerHTML = `<span style="color:var(--primary);font-weight:600;">✓ ${ETMS.escapeHtml(res.message)}</span>`;
       await loadToday();
@@ -132,6 +148,14 @@
         document.getElementById('early-out-message').textContent = err.message;
         document.getElementById('early-out-reason').value = '';
         document.getElementById('early-out-modal').classList.add('open');
+      } else if (isIn && window.EmployeeLocation) {
+        feedbackEl.innerHTML = `<span style="color:var(--danger);font-weight:600;">✕ ${ETMS.escapeHtml(err.message)}</span>`;
+        EmployeeLocation.handlePunchInFailure(err, {
+          assignedStores: currentTodayPayload?.assignedStores || [],
+          lastCoords,
+          onRetry: () => performPunch('in'),
+          onManualSubmitted: () => loadToday(),
+        });
       } else {
         ETMS.showToast(err.message, 'error');
         feedbackEl.innerHTML = `<span style="color:var(--danger);font-weight:600;">✕ ${ETMS.escapeHtml(err.message)}</span>`;

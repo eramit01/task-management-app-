@@ -72,6 +72,60 @@ function getWeekStartDate(todayStr) {
   return dt.toISOString().slice(0, 10);
 }
 
+function isValidDateString(dateStr) {
+  if (typeof dateStr !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return false;
+  const [y, m, d] = dateStr.split('-').map(Number);
+  if (m < 1 || m > 12 || d < 1 || d > 31) return false;
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
+}
+
+function addDaysToDateString(dateStr, days) {
+  const [y, m, d] = dateStr.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d + Number(days || 0)));
+  return dt.toISOString().slice(0, 10);
+}
+
+function diffDays(startStr, endStr) {
+  const [y1, m1, d1] = startStr.split('-').map(Number);
+  const [y2, m2, d2] = endStr.split('-').map(Number);
+  const ms1 = Date.UTC(y1, m1 - 1, d1);
+  const ms2 = Date.UTC(y2, m2 - 1, d2);
+  return Math.round((ms2 - ms1) / (24 * 60 * 60 * 1000));
+}
+
+function getDayOfWeek(dateStr) {
+  const [y, m, d] = dateStr.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d)).getUTCDay(); // 0=Sun..6=Sat
+}
+
+function getDaysInMonth(year, month) {
+  // month is 1-indexed (1..12)
+  return new Date(Date.UTC(year, month, 0)).getUTCDate();
+}
+
+function clampDateToMonth(year, month, dayOfMonth) {
+  const maxDay = getDaysInMonth(year, month);
+  const clamped = Math.min(Math.max(1, Number(dayOfMonth) || 1), maxDay);
+  return `${year}-${String(month).padStart(2, '0')}-${String(clamped).padStart(2, '0')}`;
+}
+
+function getPrevMonth(yearMonth) {
+  const [y, m] = yearMonth.split('-').map(Number);
+  if (m === 1) return `${y - 1}-12`;
+  return `${y}-${String(m - 1).padStart(2, '0')}`;
+}
+
+function getNextMonth(yearMonth) {
+  const [y, m] = yearMonth.split('-').map(Number);
+  if (m === 12) return `${y + 1}-01`;
+  return `${y}-${String(m + 1).padStart(2, '0')}`;
+}
+
+function getTomorrowDateStringInTZ(date = new Date(), timeZone = DEFAULT_TZ) {
+  return addDaysToDateString(getDateStringInTZ(date, timeZone), 1);
+}
+
 module.exports = {
   DEFAULT_TZ,
   getDateStringInTZ,
@@ -81,4 +135,13 @@ module.exports = {
   formatDurationMinutes,
   getMonthDateRange,
   getWeekStartDate,
+  isValidDateString,
+  addDaysToDateString,
+  diffDays,
+  getDayOfWeek,
+  getDaysInMonth,
+  clampDateToMonth,
+  getPrevMonth,
+  getNextMonth,
+  getTomorrowDateStringInTZ,
 };

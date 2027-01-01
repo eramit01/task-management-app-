@@ -21,6 +21,13 @@
       document.getElementById('s-lat').value = s.location?.latitude ?? '';
       document.getElementById('s-lng').value = s.location?.longitude ?? '';
       document.getElementById('s-radius').value = s.location?.allowedRadiusMeters ?? 100;
+      document.getElementById('s-max-gps-acc').value = s.maxGpsAccuracyMeters ?? 150;
+      const tr = s.locationTracking || {};
+      document.getElementById('s-track-enabled').checked = tr.enabled !== false;
+      document.getElementById('s-track-interval').value = tr.intervalMinutes ?? 5;
+      document.getElementById('s-track-retention').value = tr.retentionDays ?? 30;
+      document.getElementById('s-track-outside').value = tr.outsideRadiusAlertMinutes ?? 15;
+      document.getElementById('s-track-off').value = tr.locationOffAlertMinutes ?? 15;
       document.getElementById('s-start').value = s.officeStartTime || '10:00';
       document.getElementById('s-close').value = s.officeCloseTime || '18:00';
       document.getElementById('s-late').value = s.lateThresholdTime || '10:15';
@@ -108,6 +115,14 @@
         latitude: Number(document.getElementById('s-lat').value),
         longitude: Number(document.getElementById('s-lng').value),
         allowedRadiusMeters: Number(document.getElementById('s-radius').value) || 100,
+      },
+      maxGpsAccuracyMeters: Number(document.getElementById('s-max-gps-acc').value) || 150,
+      locationTracking: {
+        enabled: document.getElementById('s-track-enabled').checked,
+        intervalMinutes: Number(document.getElementById('s-track-interval').value) || 5,
+        retentionDays: Number(document.getElementById('s-track-retention').value) || 30,
+        outsideRadiusAlertMinutes: Number(document.getElementById('s-track-outside').value) || 15,
+        locationOffAlertMinutes: Number(document.getElementById('s-track-off').value) || 15,
       },
       officeStartTime: document.getElementById('s-start').value,
       officeCloseTime: document.getElementById('s-close').value,

@@ -2,19 +2,34 @@ const bcrypt = require('bcryptjs');
 const Employee = require('../models/Employee');
 const Admin = require('../models/Admin');
 const { logAudit } = require('../utils/auditLogger');
+const { invalidateUserCache } = require('../middleware/auth');
+
+function destroySessionInStore(sessionStore, sid) {
+  return new Promise((resolve) => {
+    if (!sessionStore || !sid) return resolve();
+    sessionStore.destroy(sid, () => resolve());
+  });
+}
 
 async function employeeLogin(req, res, next) {
   try {
     const rawNumber = req.body?.employeeNumber;
+    const rawPassword = req.body?.password;
     if (!rawNumber || typeof rawNumber !== 'string' || !rawNumber.trim()) {
       return res.status(400).json({
         success: false,
-        message: 'Employee Number is required.',
+        message: 'Employee ID is required.',
+      });
+    }
+    if (!rawPassword || typeof rawPassword !== 'string') {
+      return res.status(400).json({
+        success: false,
+        message: 'Password is required.',
       });
     }
 
     const employeeNumber = rawNumber.trim().toUpperCase();
-    const employee = await Employee.findOne({ employeeNumber });
+    const employee = await Employee.findOne({ employeeNumber }).select('+passwordHash');
 
     if (!employee) {
       await logAudit({
@@ -27,7 +42,7 @@ async function employeeLogin(req, res, next) {
       });
       return res.status(401).json({
         success: false,
-        message: 'Invalid Employee Number. Please check with your Super Admin.',
+        message: 'Invalid Employee ID or password.',
       });
     }
 
@@ -48,6 +63,34 @@ async function employeeLogin(req, res, next) {
       });
     }
 
+    let passwordMatch = false;
+    if (employee.passwordHash) {
+      passwordMatch = await bcrypt.compare(String(rawPassword), employee.passwordHash);
+    } else if (String(rawPassword).trim().toUpperCase() === employee.employeeNumber) {
+      // Zero-loss migration for legacy employees without passwordHash: first login with Employee ID sets hash
+      employee.passwordHash = await bcrypt.hash(String(rawPassword).trim(), 10);
+      passwordMatch = true;
+    }
+
+    if (!passwordMatch) {
+      await logAudit({
+        req,
+        actorId: employee._id,
+        actorRole: 'employee',
+        actorName: employee.name,
+        action: 'EMPLOYEE_LOGIN_FAILED',
+        targetCollection: 'employees',
+        targetId: employee._id,
+        reason: 'Incorrect password',
+      });
+      return res.status(401).json({
+        success: false,
+        message: 'Invalid Employee ID or password.',
+      });
+    }
+
+    const previousSessionId = employee.activeSessionId;
+
     req.session.regenerate((err) => {
       if (err) return next(err);
 
@@ -61,6 +104,16 @@ async function employeeLogin(req, res, next) {
       req.session.save(async (saveErr) => {
         if (saveErr) return next(saveErr);
 
+        const newSid = req.sessionID;
+        employee.activeSessionId = newSid;
+        await employee.save();
+        invalidateUserCache(employee._id);
+
+        // Single-session enforcement: immediately sign out any previous device
+        if (previousSessionId && previousSessionId !== newSid) {
+          await destroySessionInStore(req.sessionStore, previousSessionId);
+        }
+
         await logAudit({
           req,
           actorId: employee._id,
@@ -69,7 +122,10 @@ async function employeeLogin(req, res, next) {
           action: 'EMPLOYEE_LOGIN_SUCCESS',
           targetCollection: 'employees',
           targetId: employee._id,
-          newValue: { employeeNumber: employee.employeeNumber },
+          newValue: {
+            employeeNumber: employee.employeeNumber,
+            replacedPreviousSession: Boolean(previousSessionId && previousSessionId !== newSid),
+          },
         });
 
         return res.json({
@@ -142,6 +198,8 @@ async function adminLogin(req, res, next) {
       });
     }
 
+    const previousSessionId = admin.activeSessionId;
+
     req.session.regenerate((err) => {
       if (err) return next(err);
 
@@ -155,6 +213,16 @@ async function adminLogin(req, res, next) {
       req.session.save(async (saveErr) => {
         if (saveErr) return next(saveErr);
 
+        const newSid = req.sessionID;
+        admin.activeSessionId = newSid;
+        await admin.save();
+        invalidateUserCache(admin._id);
+
+        // Single-session enforcement: immediately sign out any previous device
+        if (previousSessionId && previousSessionId !== newSid) {
+          await destroySessionInStore(req.sessionStore, previousSessionId);
+        }
+
         await logAudit({
           req,
           actorId: admin._id,
@@ -163,6 +231,7 @@ async function adminLogin(req, res, next) {
           action: 'ADMIN_LOGIN_SUCCESS',
           targetCollection: 'admins',
           targetId: admin._id,
+          newValue: { replacedPreviousSession: Boolean(previousSessionId && previousSessionId !== newSid) },
         });
 
         return res.json({
@@ -189,6 +258,12 @@ async function logout(req, res, next) {
       if (err) return next(err);
       res.clearCookie('etms.sid');
       if (actor) {
+        if (actor.role === 'super_admin') {
+          await Admin.findByIdAndUpdate(actor.id, { $set: { activeSessionId: null } }).catch(() => {});
+        } else {
+          await Employee.findByIdAndUpdate(actor.id, { $set: { activeSessionId: null } }).catch(() => {});
+        }
+        invalidateUserCache(actor.id);
         await logAudit({
           req,
           actorId: actor.id,

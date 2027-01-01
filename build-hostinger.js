@@ -53,10 +53,8 @@ const prodPkg = {
 };
 fs.writeFileSync(path.join(OUT_DIR, 'package.json'), JSON.stringify(prodPkg, null, 2) + '\n');
 
-// 4. Copy package-lock.json if present for deterministic installs
-const lockPath = path.join(BACKEND_DIR, 'package-lock.json');
-if (fs.existsSync(lockPath)) {
-  fs.copyFileSync(lockPath, path.join(OUT_DIR, 'package-lock.json'));
-}
+// 4. Ensure upload directories exist for task attachments & manual punch-in proofs
+fs.mkdirSync(path.join(OUT_DIR, 'uploads', 'tasks'), { recursive: true });
+fs.mkdirSync(path.join(OUT_DIR, 'uploads', 'attendance'), { recursive: true });
 
 console.log(`[Build] Unified Hostinger build ready at: ${OUT_DIR}`);

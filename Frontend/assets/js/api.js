@@ -1,53 +1,81 @@
 const API_BASE = '/api/v1';
+const inFlightGets = new Map();
 
 async function apiRequest(endpoint, options = {}) {
-  const { method = 'GET', body, headers = {}, retries = method === 'GET' ? 2 : 0 } = options;
-  const config = {
-    method,
-    credentials: 'include',
-    headers: { ...headers },
-  };
+  const { method = 'GET', body, headers = {}, retries = method === 'GET' ? 2 : 0, timeoutMs = 15000 } = options;
 
-  if (body !== undefined) {
-    config.headers['Content-Type'] = 'application/json';
-    config.body = JSON.stringify(body);
+  // Deduplicate identical concurrent GET requests (prevents double-tap / multi-widget redundant calls)
+  if (method === 'GET' && body === undefined) {
+    const existing = inFlightGets.get(endpoint);
+    if (existing) return existing;
   }
 
-  let lastError = null;
-  for (let attempt = 0; attempt <= retries; attempt++) {
-    try {
-      const res = await fetch(`${API_BASE}${endpoint}`, config);
-      let data = null;
-      const contentType = res.headers.get('content-type') || '';
-      if (contentType.includes('application/json')) {
-        data = await res.json();
-      } else {
-        data = await res.text();
-      }
+  const runFetch = async () => {
+    const config = {
+      method,
+      credentials: 'include',
+      headers: { ...headers },
+    };
 
-      if (!res.ok) {
-        // Retry transient proxy/cold-start errors (502/503/504)
-        if ([502, 503, 504].includes(res.status) && attempt < retries) {
-          await new Promise((r) => setTimeout(r, 2500));
+    if (body !== undefined) {
+      if (body instanceof FormData) {
+        config.body = body;
+      } else {
+        config.headers['Content-Type'] = 'application/json';
+        config.body = JSON.stringify(body);
+      }
+    }
+
+    let lastError = null;
+    for (let attempt = 0; attempt <= retries; attempt++) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), timeoutMs);
+      try {
+        const res = await fetch(`${API_BASE}${endpoint}`, { ...config, signal: controller.signal });
+        let data = null;
+        const contentType = res.headers.get('content-type') || '';
+        if (contentType.includes('application/json')) {
+          data = await res.json();
+        } else {
+          data = await res.text();
+        }
+
+        if (!res.ok) {
+          if (res.status === 401 && data?.code === 'SESSION_REPLACED' && !window.location.pathname.endsWith('/login.html')) {
+            try { localStorage.removeItem('etms_cached_user'); } catch { /* ignore */ }
+            window.location.replace('/login.html?reason=session_replaced');
+          }
+          if ([502, 503, 504].includes(res.status) && attempt < retries) {
+            await new Promise((r) => setTimeout(r, 2000));
+            continue;
+          }
+          const err = new Error(data?.message || `Request failed (${res.status})`);
+          err.status = res.status;
+          err.data = data;
+          throw err;
+        }
+
+        return data;
+      } catch (err) {
+        lastError = err.name === 'AbortError' ? new Error('Request timed out. Please check your connection.') : err;
+        if (!err.status && attempt < retries) {
+          await new Promise((r) => setTimeout(r, 2000));
           continue;
         }
-        const err = new Error(data?.message || `Request failed (${res.status})`);
-        err.status = res.status;
-        err.data = data;
-        throw err;
+        throw lastError;
+      } finally {
+        clearTimeout(timer);
       }
-
-      return data;
-    } catch (err) {
-      lastError = err;
-      if (!err.status && attempt < retries) {
-        await new Promise((r) => setTimeout(r, 2500));
-        continue;
-      }
-      throw err;
     }
+    throw lastError;
+  };
+
+  if (method === 'GET' && body === undefined) {
+    const p = runFetch().finally(() => inFlightGets.delete(endpoint));
+    inFlightGets.set(endpoint, p);
+    return p;
   }
-  throw lastError;
+  return runFetch();
 }
 
 function showToast(message, type = 'info') {
@@ -122,9 +150,37 @@ function statusBadge(status) {
   let cls = 'badge-gray';
   if (['completed', 'present', 'submitted', 'active', 'verified'].includes(s)) cls = 'badge-green';
   else if (['working', 'in_progress', 'draft', 'corrected'].includes(s)) cls = 'badge-gold';
-  else if (['absent', 'incomplete', 'inactive', 'failed'].includes(s)) cls = 'badge-red';
+  else if (['absent', 'incomplete', 'inactive', 'failed', 'overdue', 'cancelled'].includes(s)) cls = 'badge-red';
   else if (['pending'].includes(s)) cls = 'badge-blue';
   return `<span class="badge ${cls}">${escapeHtml(label)}</span>`;
+}
+
+function priorityBadge(priority, isUrgent) {
+  const p = isUrgent ? 'urgent' : String(priority || 'medium').toLowerCase();
+  let cls = 'badge-blue';
+  if (p === 'urgent') cls = 'badge-red';
+  else if (p === 'high') cls = 'badge-gold';
+  else if (p === 'low') cls = 'badge-gray';
+  return `<span class="badge ${cls}">${escapeHtml(p)}</span>`;
+}
+
+function formatFileSize(bytes) {
+  const b = Number(bytes) || 0;
+  if (b < 1024) return `${b} B`;
+  if (b < 1024 * 1024) return `${(b / 1024).toFixed(1)} KB`;
+  return `${(b / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function formatDateTimeIST(isoString) {
+  if (!isoString) return '—';
+  return new Intl.DateTimeFormat('en-IN', {
+    timeZone: 'Asia/Kolkata',
+    day: 'numeric',
+    month: 'short',
+    hour: 'numeric',
+    minute: '2-digit',
+    hour12: true,
+  }).format(new Date(isoString));
 }
 
 window.ETMS = {
@@ -137,4 +193,7 @@ window.ETMS = {
   formatDuration,
   getTodayDateString,
   statusBadge,
+  priorityBadge,
+  formatFileSize,
+  formatDateTimeIST,
 };

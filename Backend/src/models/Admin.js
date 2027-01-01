@@ -28,6 +28,10 @@ const adminSchema = new mongoose.Schema(
       enum: ['active', 'inactive'],
       default: 'active',
     },
+    activeSessionId: {
+      type: String,
+      default: null,
+    },
   },
   {
     timestamps: true,

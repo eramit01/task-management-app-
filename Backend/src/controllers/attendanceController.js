@@ -1,5 +1,8 @@
 const Attendance = require('../models/Attendance');
 const Employee = require('../models/Employee');
+const Store = require('../models/Store');
+const PunchAttemptLog = require('../models/PunchAttemptLog');
+const ManualPunchRequest = require('../models/ManualPunchRequest');
 const DailyReport = require('../models/DailyReport');
 const MeetingNote = require('../models/MeetingNote');
 const { getOfficeSettingsDoc } = require('../services/settingsService');
@@ -13,6 +16,198 @@ const {
   getWeekStartDate,
 } = require('../utils/dateUtils');
 const { logAudit } = require('../utils/auditLogger');
+
+async function logPunchAttempt(data) {
+  try {
+    await PunchAttemptLog.create(data);
+  } catch (err) {
+    console.error('[PunchAttemptLog] Error:', err.message);
+  }
+}
+
+async function verifyMultiStorePunchIn(req, settings, todayStr) {
+  const clientIp = getClientIp(req);
+  const { latitude, longitude, accuracy } = req.body || {};
+
+  const ipCheckEnabled = Boolean(settings.ipVerificationEnabled);
+  const gpsCheckEnabled = Boolean(settings.gpsVerificationEnabled);
+  const maxAcc = Number(settings.maxGpsAccuracyMeters) || 150;
+
+  let ipVerified = true;
+  if (ipCheckEnabled) {
+    ipVerified = isIpAllowed(clientIp, settings.allowedPublicIPs);
+    if (!ipVerified) {
+      const msg = `Office Wi-Fi/IP verification failed. Your current IP (${clientIp || 'unknown'}) is not in the office allowlist.`;
+      await logPunchAttempt({
+        employeeId: req.user.id,
+        employeeNumber: req.user.employeeNumber,
+        employeeName: req.user.name,
+        date: todayStr,
+        attemptType: 'punch_in',
+        reasonCode: 'IP_BLOCKED',
+        ipAddress: clientIp,
+        message: msg,
+      });
+      return { ok: false, status: 403, code: 'IP_BLOCKED', message: msg };
+    }
+  }
+
+  const hasCoords =
+    typeof latitude === 'number' &&
+    typeof longitude === 'number' &&
+    !Number.isNaN(latitude) &&
+    !Number.isNaN(longitude);
+  const roundedAcc = typeof accuracy === 'number' && !Number.isNaN(accuracy) ? Math.round(accuracy) : null;
+
+  // Load employee's assigned active stores ONLY
+  const empDoc = await Employee.findById(req.user.id).select('assignedStores').lean();
+  const assignedIds = empDoc?.assignedStores || [];
+  const activeAssignedStores = assignedIds.length
+    ? await Store.find({ _id: { $in: assignedIds }, status: 'active' }).lean()
+    : [];
+
+  // Compute distances to each assigned store
+  let nearest = null;
+  let matchedStore = null;
+  if (hasCoords && activeAssignedStores.length > 0) {
+    const evaluated = activeAssignedStores.map((store) => ({
+      store,
+      distanceMeters: calculateDistanceMeters(latitude, longitude, store.latitude, store.longitude),
+    }));
+    evaluated.sort((a, b) => a.distanceMeters - b.distanceMeters);
+    nearest = evaluated[0];
+    // Pick closest store whose radius contains the employee
+    matchedStore = evaluated.find((e) => e.distanceMeters <= e.store.radiusMeters) || null;
+  }
+
+  let gpsVerified = true;
+  if (gpsCheckEnabled) {
+    if (!hasCoords) {
+      const msg = 'GPS location is required to Punch In. Please allow location access and try again.';
+      await logPunchAttempt({
+        employeeId: req.user.id,
+        employeeNumber: req.user.employeeNumber,
+        employeeName: req.user.name,
+        date: todayStr,
+        attemptType: 'punch_in',
+        reasonCode: 'GPS_UNAVAILABLE',
+        ipAddress: clientIp,
+        message: msg,
+      });
+      return { ok: false, status: 400, code: 'GPS_REQUIRED', message: msg, allowManualRequest: true };
+    }
+
+    if (roundedAcc !== null && roundedAcc > maxAcc) {
+      const msg = `GPS accuracy is poor (${roundedAcc} m, required: ≤ ${maxAcc} m). Please move to an open area and tap Retry.`;
+      await logPunchAttempt({
+        employeeId: req.user.id,
+        employeeNumber: req.user.employeeNumber,
+        employeeName: req.user.name,
+        date: todayStr,
+        attemptType: 'punch_in',
+        reasonCode: 'POOR_GPS_ACCURACY',
+        nearestStoreId: nearest?.store?._id || null,
+        nearestStoreName: nearest?.store?.name || '',
+        distanceMeters: nearest?.distanceMeters ?? null,
+        allowedRadiusMeters: nearest?.store?.radiusMeters ?? null,
+        accuracy: roundedAcc,
+        maxAllowedAccuracy: maxAcc,
+        latitude,
+        longitude,
+        ipAddress: clientIp,
+        message: msg,
+      });
+      return {
+        ok: false,
+        status: 422,
+        code: 'POOR_GPS_ACCURACY',
+        accuracy: roundedAcc,
+        maxAllowedAccuracy: maxAcc,
+        message: msg,
+        allowManualRequest: true,
+      };
+    }
+
+    if (activeAssignedStores.length === 0) {
+      const msg = 'No active store is assigned to your account. Please ask your Super Admin to assign your store.';
+      await logPunchAttempt({
+        employeeId: req.user.id,
+        employeeNumber: req.user.employeeNumber,
+        employeeName: req.user.name,
+        date: todayStr,
+        attemptType: 'punch_in',
+        reasonCode: 'NO_ASSIGNED_STORES',
+        accuracy: roundedAcc,
+        latitude,
+        longitude,
+        ipAddress: clientIp,
+        message: msg,
+      });
+      return { ok: false, status: 403, code: 'NO_ASSIGNED_STORES', message: msg };
+    }
+
+    if (!matchedStore) {
+      const msg = `You are ${nearest.distanceMeters} m from ${nearest.store.name}. Allowed: ${nearest.store.radiusMeters} m.`;
+      await logPunchAttempt({
+        employeeId: req.user.id,
+        employeeNumber: req.user.employeeNumber,
+        employeeName: req.user.name,
+        date: todayStr,
+        attemptType: 'punch_in',
+        reasonCode: 'OUTSIDE_RADIUS',
+        nearestStoreId: nearest.store._id,
+        nearestStoreName: nearest.store.name,
+        distanceMeters: nearest.distanceMeters,
+        allowedRadiusMeters: nearest.store.radiusMeters,
+        accuracy: roundedAcc,
+        latitude,
+        longitude,
+        ipAddress: clientIp,
+        message: msg,
+      });
+      return {
+        ok: false,
+        status: 403,
+        code: 'OUTSIDE_RADIUS',
+        nearestStore: {
+          id: nearest.store._id,
+          name: nearest.store.name,
+          radiusMeters: nearest.store.radiusMeters,
+        },
+        distanceMeters: nearest.distanceMeters,
+        allowedRadiusMeters: nearest.store.radiusMeters,
+        accuracy: roundedAcc,
+        allowManualRequest: true,
+        message: msg,
+      };
+    }
+    gpsVerified = true;
+  }
+
+  const chosen = matchedStore || nearest || (activeAssignedStores.length === 1 ? { store: activeAssignedStores[0], distanceMeters: null } : null);
+
+  return {
+    ok: true,
+    clientIp,
+    storeId: chosen?.store?._id || null,
+    storeName: chosen?.store?.name || '',
+    location: hasCoords
+      ? {
+          latitude,
+          longitude,
+          accuracy: roundedAcc,
+          distanceMeters: chosen?.distanceMeters ?? null,
+        }
+      : null,
+    verification: {
+      ipVerified,
+      gpsVerified,
+      ipCheckEnabled,
+      gpsCheckEnabled,
+      status: ipCheckEnabled || gpsCheckEnabled ? 'verified' : 'bypassed',
+    },
+  };
+}
 
 async function verifyOfficePresence(req, settings) {
   const clientIp = getClientIp(req);
@@ -150,7 +345,7 @@ async function punchIn(req, res, next) {
       });
     }
 
-    const verificationResult = await verifyOfficePresence(req, settings);
+    const verificationResult = await verifyMultiStorePunchIn(req, settings, todayStr);
     if (!verificationResult.ok) {
       await logAudit({
         req,
@@ -159,12 +354,19 @@ async function punchIn(req, res, next) {
         actorName: req.user.name,
         action: 'PUNCH_IN_REJECTED',
         targetCollection: 'attendance',
-        newValue: { date: todayStr, clientIp: getClientIp(req), body: req.body },
+        newValue: { date: todayStr, code: verificationResult.code, clientIp: getClientIp(req), body: req.body },
         reason: verificationResult.message,
       });
       return res.status(verificationResult.status).json({
         success: false,
+        code: verificationResult.code,
         message: verificationResult.message,
+        nearestStore: verificationResult.nearestStore || null,
+        distanceMeters: verificationResult.distanceMeters ?? null,
+        allowedRadiusMeters: verificationResult.allowedRadiusMeters ?? null,
+        accuracy: verificationResult.accuracy ?? null,
+        maxAllowedAccuracy: verificationResult.maxAllowedAccuracy ?? null,
+        allowManualRequest: Boolean(verificationResult.allowManualRequest),
       });
     }
 
@@ -178,6 +380,8 @@ async function punchIn(req, res, next) {
       punchIn: {
         timestamp: now,
         ipAddress: verificationResult.clientIp,
+        storeId: verificationResult.storeId,
+        storeName: verificationResult.storeName,
         location: verificationResult.location,
         verification: verificationResult.verification,
       },
@@ -345,15 +549,14 @@ async function getTodayAttendance(req, res, next) {
 
     await markPastIncompleteForEmployee(req.user.id, todayStr);
 
-    const attendance = await Attendance.findOne({
-      employeeId: req.user.id,
-      date: todayStr,
-    }).lean();
+    const [attendance, report, empDoc, todayManualRequest] = await Promise.all([
+      Attendance.findOne({ employeeId: req.user.id, date: todayStr }).lean(),
+      DailyReport.findOne({ employeeId: req.user.id, workDate: todayStr }).lean(),
+      Employee.findById(req.user.id).populate('assignedStores', 'name address radiusMeters status').select('assignedStores locationConsent').lean(),
+      ManualPunchRequest.findOne({ employeeId: req.user.id, date: todayStr }).sort({ createdAt: -1 }).lean(),
+    ]);
 
-    const report = await DailyReport.findOne({
-      employeeId: req.user.id,
-      workDate: todayStr,
-    }).lean();
+    const assignedStores = (empDoc?.assignedStores || []).filter((s) => s && s.status === 'active');
 
     return res.json({
       success: true,
@@ -363,10 +566,15 @@ async function getTodayAttendance(req, res, next) {
       attendance: attendance || null,
       dailyReportStatus: report ? report.submissionStatus : 'pending',
       dailyReportTaskCount: report ? report.tasks.length : 0,
+      assignedStores,
+      todayManualRequest: todayManualRequest || null,
+      locationConsent: empDoc?.locationConsent || { granted: false },
+      trackingConfig: settings.locationTracking || { enabled: true, intervalMinutes: 5 },
       verificationConfig: {
         ipVerificationEnabled: settings.ipVerificationEnabled,
         gpsVerificationEnabled: settings.gpsVerificationEnabled,
         allowedRadiusMeters: settings.location?.allowedRadiusMeters || 100,
+        maxGpsAccuracyMeters: settings.maxGpsAccuracyMeters || 150,
         dailyReportDeadline: settings.dailyReportDeadline,
         clientIp: getClientIp(req),
       },
@@ -678,7 +886,7 @@ async function getEmployeeDashboardBundle(req, res, next) {
     const todayStr = getDateStringInTZ(new Date(), tz);
     await markPastIncompleteForEmployee(req.user.id, todayStr);
 
-    const [todayAtt, todayRep, recentRecords, todayMeetings] = await Promise.all([
+    const [todayAtt, todayRep, recentRecords, todayMeetings, empDoc, todayManualRequest] = await Promise.all([
       Attendance.findOne({ employeeId: req.user.id, date: todayStr }).lean(),
       DailyReport.findOne({ employeeId: req.user.id, workDate: todayStr })
         .select('submissionStatus tasks')
@@ -686,7 +894,7 @@ async function getEmployeeDashboardBundle(req, res, next) {
       Attendance.find({ employeeId: req.user.id })
         .sort({ date: -1 })
         .limit(6)
-        .select('date punchIn.timestamp punchOut.timestamp totalWorkingMinutes status isLate')
+        .select('date punchIn.timestamp punchIn.storeName punchOut.timestamp totalWorkingMinutes status isLate')
         .lean(),
       MeetingNote.find({
         meetingDate: todayStr,
@@ -696,7 +904,11 @@ async function getEmployeeDashboardBundle(req, res, next) {
         .limit(10)
         .select('title meetingDate meetingTime decisions')
         .lean(),
+      Employee.findById(req.user.id).populate('assignedStores', 'name address radiusMeters status').select('assignedStores locationConsent').lean(),
+      ManualPunchRequest.findOne({ employeeId: req.user.id, date: todayStr }).sort({ createdAt: -1 }).lean(),
     ]);
+
+    const assignedStores = (empDoc?.assignedStores || []).filter((s) => s && s.status === 'active');
 
     return res.json({
       success: true,
@@ -706,10 +918,15 @@ async function getEmployeeDashboardBundle(req, res, next) {
       attendance: todayAtt || null,
       dailyReportStatus: todayRep ? todayRep.submissionStatus : 'pending',
       dailyReportTaskCount: todayRep ? todayRep.tasks.length : 0,
+      assignedStores,
+      todayManualRequest: todayManualRequest || null,
+      locationConsent: empDoc?.locationConsent || { granted: false },
+      trackingConfig: settings.locationTracking || { enabled: true, intervalMinutes: 5 },
       verificationConfig: {
         ipVerificationEnabled: settings.ipVerificationEnabled,
         gpsVerificationEnabled: settings.gpsVerificationEnabled,
         allowedRadiusMeters: settings.location?.allowedRadiusMeters || 100,
+        maxGpsAccuracyMeters: settings.maxGpsAccuracyMeters || 150,
         dailyReportDeadline: settings.dailyReportDeadline,
       },
       recentRecords,

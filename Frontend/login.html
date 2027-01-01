@@ -26,7 +26,7 @@
 
     <form id="employee-login-form">
       <div class="form-group">
-        <label class="form-label" for="employeeNumber">Employee Number</label>
+        <label class="form-label" for="employeeNumber">Employee ID</label>
         <input
           type="text"
           id="employeeNumber"
@@ -36,12 +36,23 @@
           required
           style="text-transform:uppercase;font-weight:600;letter-spacing:0.05em;"
         />
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="employeePassword">Password</label>
+        <input
+          type="password"
+          id="employeePassword"
+          class="form-control"
+          placeholder="Enter your password"
+          autocomplete="current-password"
+          required
+        />
         <p class="text-muted text-sm mt-2" style="margin-bottom:0;">
-          Sign in with your admin-issued Employee ID. No password required.
+          Sign in with your Employee ID &amp; Password. Only one active device is allowed at a time.
         </p>
       </div>
       <button type="submit" class="btn btn-primary btn-lg" style="width:100%;" id="emp-login-btn">
-        Continue as Employee
+        Sign In as Employee
       </button>
     </form>
 
@@ -103,6 +114,10 @@
     });
 
     (async () => {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('reason') === 'session_replaced') {
+        showError('You were signed out because your account was logged in on another device.');
+      }
       const user = await Auth.getCurrentUser();
       if (user) {
         window.location.replace(user.role === 'super_admin' ? '/admin/dashboard.html' : '/employee/dashboard.html');
@@ -117,16 +132,17 @@
       btn.textContent = 'Signing in...';
       try {
         const employeeNumber = document.getElementById('employeeNumber').value.trim().toUpperCase();
+        const password = document.getElementById('employeePassword').value;
         await ETMS.apiRequest('/auth/employee-login', {
           method: 'POST',
-          body: { employeeNumber },
+          body: { employeeNumber, password },
         });
         window.location.href = '/employee/dashboard.html';
       } catch (err) {
         showError(err.message);
       } finally {
         btn.disabled = false;
-        btn.textContent = 'Continue as Employee';
+        btn.textContent = 'Sign In as Employee';
       }
     });
 

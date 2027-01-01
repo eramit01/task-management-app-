@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#15803d" />
+  <title>Live Location Tracking – TaskPulse Admin</title>
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="icon" href="/assets/images/icon-192.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <link rel="stylesheet" href="/assets/css/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar" id="app-sidebar"></aside>
+    <div class="main-area">
+      <header class="topbar" id="app-topbar"></header>
+      <main class="page-content">
+        <div class="flex-between flex-wrap gap-2 mb-3">
+          <div>
+            <h2 style="margin-bottom:2px;">Employee Location Tracking</h2>
+            <p class="text-muted text-sm" style="margin-bottom:0;">Active between Punch In &amp; Punch Out only. Every admin view is recorded in the audit log.</p>
+          </div>
+          <button type="button" class="btn btn-outline btn-sm" id="btn-refresh-tracking">↻ Refresh</button>
+        </div>
+
+        <div class="tab-bar" id="tracking-tabs">
+          <button type="button" class="tab-btn active" data-tab="live">Live Map</button>
+          <button type="button" class="tab-btn" data-tab="route">Route History</button>
+          <button type="button" class="tab-btn" data-tab="audit">View Access Log</button>
+        </div>
+
+        <!-- TAB 1: LIVE MAP -->
+        <section id="track-panel-live">
+          <div class="card mb-3">
+            <div id="live-tracking-map" style="height:360px;border-radius:10px;border:1px solid var(--border);z-index:1;"></div>
+            <div class="text-xs text-muted mt-2">Green pin = Inside assigned store radius • Red pin = Outside radius • Circles = Active store geofences.</div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <h3 class="card-title">Currently Clocked-In Employees (<span id="live-emp-count">0</span>)</h3>
+            </div>
+            <div id="live-emp-list" class="task-card-list">
+              <p class="text-muted">Loading live locations...</p>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 2: ROUTE HISTORY -->
+        <section id="track-panel-route" class="hidden">
+          <div class="card mb-3">
+            <div class="grid grid-3" style="gap:10px;align-items:end;">
+              <div>
+                <label class="form-label" for="route-emp-select">Employee *</label>
+                <select id="route-emp-select" class="form-control"></select>
+              </div>
+              <div>
+                <label class="form-label" for="route-date-input">Date (IST) *</label>
+                <input type="date" id="route-date-input" class="form-control" />
+              </div>
+              <div>
+                <button type="button" class="btn btn-primary" style="width:100%;" id="btn-load-route">View Route</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="card mb-3">
+            <div id="route-history-map" style="height:340px;border-radius:10px;border:1px solid var(--border);z-index:1;"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <h3 class="card-title">Recorded Points (<span id="route-points-count">0</span>)</h3>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Time (IST)</th>
+                    <th>Store &amp; Distance</th>
+                    <th>Status</th>
+                    <th>Accuracy</th>
+                    <th>Sync</th>
+                  </tr>
+                </thead>
+                <tbody id="route-points-tbody">
+                  <tr><td colspan="5" class="text-muted">Select an employee and date, then click View Route.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 3: ACCESS AUDIT LOG -->
+        <section id="track-panel-audit" class="hidden">
+          <div class="card">
+            <div class="card-header">
+              <h3 class="card-title">Location View Audit Log</h3>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Viewed At (IST)</th>
+                    <th>Admin</th>
+                    <th>Action</th>
+                    <th>Target</th>
+                    <th>IP Address</th>
+                  </tr>
+                </thead>
+                <tbody id="access-logs-tbody">
+                  <tr><td colspan="5" class="text-muted">Loading audit logs...</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+    <nav class="mobile-nav" id="app-mobile-nav"></nav>
+  </div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="/assets/js/api.js"></script>
+  <script src="/assets/js/auth.js"></script>
+  <script src="/assets/js/admin-tracking.js"></script>
+</body>
+</html>

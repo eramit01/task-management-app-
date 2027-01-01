@@ -5,6 +5,9 @@ const attendanceRoutes = require('./attendanceRoutes');
 const reportRoutes = require('./reportRoutes');
 const meetingRoutes = require('./meetingRoutes');
 const adminRoutes = require('./adminRoutes');
+const taskRoutes = require('./taskRoutes');
+const notificationRoutes = require('./notificationRoutes');
+const trackingRoutes = require('./trackingRoutes');
 const { requireAuth } = require('../middleware/auth');
 const { listEmployeeDirectory } = require('../controllers/employeeController');
 
@@ -23,6 +26,9 @@ router.use('/auth', authRoutes);
 router.use('/attendance', attendanceRoutes);
 router.use('/reports', reportRoutes);
 router.use('/meetings', meetingRoutes);
+router.use('/tasks', taskRoutes);
+router.use('/notifications', notificationRoutes);
+router.use('/tracking', trackingRoutes);
 router.get('/employees/directory', requireAuth, listEmployeeDirectory);
 router.use('/admin', adminRoutes);
 

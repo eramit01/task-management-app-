@@ -1,7 +1,7 @@
 (async () => {
   const user = await Auth.requireRole('employee');
   if (!user) return;
-  Auth.renderAppShell({ user, activeKey: 'dashboard', pageTitle: 'Dashboard' });
+  Auth.renderAppShell({ user, activeKey: 'dashboard', pageTitle: 'My Tasks Today' });
 
   const todayStr = ETMS.getTodayDateString();
   let currentTodayData = null;
@@ -166,6 +166,13 @@
       // Single bundled API call instead of 3 separate round-trips
       const data = await ETMS.apiRequest('/attendance/dashboard-bundle');
       renderDashboardData(data);
+      if (window.EmployeeLocation) {
+        EmployeeLocation.syncTrackingState({
+          attendance: data.attendance,
+          locationConsent: data.locationConsent,
+          trackingConfig: data.trackingConfig,
+        });
+      }
       try {
         sessionStorage.setItem(cacheKey, JSON.stringify(data));
       } catch {
@@ -183,20 +190,33 @@
     btn.disabled = true;
     labelEl.textContent = 'Verifying...';
 
+    let lastCoords = {};
     try {
       const gpsRequired = Boolean(currentTodayData?.verificationConfig?.gpsVerificationEnabled);
-      const coords = await getBrowserPosition(gpsRequired);
+      lastCoords = window.EmployeeLocation
+        ? await EmployeeLocation.getBrowserPositionStrict(gpsRequired)
+        : await getBrowserPosition(gpsRequired);
       const endpoint = action === 'in' ? '/attendance/punch-in' : '/attendance/punch-out';
-      const body = earlyOutReason ? { ...coords, earlyOutReason } : coords;
+      const body = earlyOutReason ? { ...lastCoords, earlyOutReason } : lastCoords;
       const res = await ETMS.apiRequest(endpoint, { method: 'POST', body });
       ETMS.showToast(res.message, 'success');
       document.getElementById('early-out-modal').classList.remove('open');
+      if (action === 'out' && window.EmployeeLocation) {
+        EmployeeLocation.stopTrackingLoop();
+      }
       await loadDashboard();
     } catch (err) {
       if (err.data?.code === 'EARLY_PUNCH_OUT_REASON_REQUIRED') {
         document.getElementById('early-out-message').textContent = err.message;
         document.getElementById('early-out-reason').value = '';
         document.getElementById('early-out-modal').classList.add('open');
+      } else if (action === 'in' && window.EmployeeLocation) {
+        EmployeeLocation.handlePunchInFailure(err, {
+          assignedStores: currentTodayData?.assignedStores || [],
+          lastCoords,
+          onRetry: () => executePunch('in'),
+          onManualSubmitted: () => loadDashboard(),
+        });
       } else {
         ETMS.showToast(err.message, 'error');
       }
@@ -222,10 +242,19 @@
     submitBtn.disabled = false;
   });
 
+  async function loadMyTasksToday() {
+    if (window.EmployeeTasks) {
+      await EmployeeTasks.renderTodayTasksInto('home-my-tasks-today', { onRefresh: loadMyTasksToday });
+    }
+  }
+
   document.getElementById('top-refresh-btn').addEventListener('click', async () => {
-    await loadDashboard();
-    ETMS.showToast('Attendance status refreshed', 'info');
+    await Promise.all([loadDashboard(), loadMyTasksToday()]);
+    ETMS.showToast('Dashboard refreshed', 'info');
   });
 
-  await loadDashboard();
+  await Promise.all([loadDashboard(), loadMyTasksToday()]);
+  if (window.EmployeeTasks) {
+    EmployeeTasks.checkDeepLinkTask();
+  }
 })();

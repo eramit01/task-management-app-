@@ -1,0 +1,523 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#15803d" />
+  <title>Task Planner &amp; Tracking – TaskPulse Admin</title>
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="icon" href="/assets/images/icon-192.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="/assets/css/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar" id="app-sidebar"></aside>
+    <div class="main-area">
+      <header class="topbar" id="app-topbar"></header>
+      <main class="page-content">
+        <div class="flex-between flex-wrap mb-3 gap-2">
+          <div>
+            <h2 style="margin-bottom:2px;">Task Planning &amp; Tracking</h2>
+            <p class="text-muted text-sm" style="margin-bottom:0;">Assign tasks, plan monthly schedules, automate recurring work &amp; monitor progress (IST).</p>
+          </div>
+          <div class="flex gap-2 flex-wrap">
+            <button type="button" class="btn btn-outline btn-sm" id="btn-voice-task" style="border-color:var(--primary);color:var(--primary);font-weight:700;">🎤 Speak Task</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-add-urgent-task">🔥 Urgent Task</button>
+            <button type="button" class="btn btn-primary btn-sm" id="btn-add-new-task">+ New Task</button>
+          </div>
+        </div>
+
+        <!-- Daily Admin Summary Banner -->
+        <div class="summary-banner" id="admin-daily-summary-banner">
+          <div>
+            <strong style="font-size:13.5px;">Today's Admin Summary (IST)</strong>
+            <div class="text-xs text-muted" id="summary-banner-text">Loading summary...</div>
+          </div>
+          <div class="flex gap-2 flex-wrap" id="summary-banner-badges"></div>
+        </div>
+
+        <!-- 4-Tab Navigation -->
+        <div class="tab-bar" id="admin-task-tabs">
+          <button type="button" class="tab-btn active" data-tab="dashboard">Progress Dashboard</button>
+          <button type="button" class="tab-btn" data-tab="tasks">All Tasks</button>
+          <button type="button" class="tab-btn" data-tab="planner">Monthly Planner</button>
+          <button type="button" class="tab-btn" data-tab="recurring">Recurring Tasks</button>
+        </div>
+
+        <!-- TAB 1: DASHBOARD -->
+        <section id="tab-panel-dashboard">
+          <div class="card mb-4">
+            <div class="grid grid-4" style="gap:10px;">
+              <div>
+                <label class="form-label" for="dash-filter-month">Month</label>
+                <input type="month" id="dash-filter-month" class="form-control" />
+              </div>
+              <div>
+                <label class="form-label" for="dash-filter-emp">Employee</label>
+                <select id="dash-filter-emp" class="form-control"><option value="">All Employees</option></select>
+              </div>
+              <div>
+                <label class="form-label" for="dash-filter-status">Status</label>
+                <select id="dash-filter-status" class="form-control">
+                  <option value="">All Statuses</option>
+                  <option value="pending">Pending</option>
+                  <option value="in_progress">In Progress</option>
+                  <option value="completed">Completed</option>
+                  <option value="overdue">Overdue</option>
+                </select>
+              </div>
+              <div>
+                <label class="form-label" for="dash-filter-priority">Priority</label>
+                <select id="dash-filter-priority" class="form-control">
+                  <option value="">All Priorities</option>
+                  <option value="urgent">Urgent</option>
+                  <option value="high">High</option>
+                  <option value="medium">Medium</option>
+                  <option value="low">Low</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <div class="grid grid-6 mb-4">
+            <div class="kpi-card kpi-blue"><span class="kpi-label">Total Tasks</span><span class="kpi-value" id="tkpi-total">0</span></div>
+            <div class="kpi-card kpi-blue"><span class="kpi-label">Pending</span><span class="kpi-value" id="tkpi-pending">0</span></div>
+            <div class="kpi-card kpi-gold"><span class="kpi-label">In Progress</span><span class="kpi-value" id="tkpi-progress">0</span></div>
+            <div class="kpi-card kpi-green"><span class="kpi-label">Completed</span><span class="kpi-value" id="tkpi-completed">0</span></div>
+            <div class="kpi-card kpi-red"><span class="kpi-label">Overdue</span><span class="kpi-value" id="tkpi-overdue">0</span></div>
+            <div class="kpi-card kpi-green"><span class="kpi-label">Completion %</span><span class="kpi-value" id="tkpi-rate">0%</span></div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <h3 class="card-title">Progress per Employee</h3>
+            </div>
+            <div class="table-wrap desktop-table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Employee</th>
+                    <th>Total</th>
+                    <th>Pending</th>
+                    <th>In Progress</th>
+                    <th>Completed</th>
+                    <th>Overdue</th>
+                    <th>Avg Progress</th>
+                    <th>Completion %</th>
+                  </tr>
+                </thead>
+                <tbody id="dash-emp-table-body">
+                  <tr><td colspan="8" class="text-muted">Loading...</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <div class="mobile-card-list" id="dash-emp-mobile-cards">
+              <p class="text-muted">Loading...</p>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 2: ALL TASKS -->
+        <section id="tab-panel-tasks" class="hidden">
+          <div class="card mb-4">
+            <div class="grid grid-4" style="gap:10px;">
+              <div>
+                <label class="form-label" for="list-filter-month">Month</label>
+                <input type="month" id="list-filter-month" class="form-control" />
+              </div>
+              <div>
+                <label class="form-label" for="list-filter-emp">Employee</label>
+                <select id="list-filter-emp" class="form-control"><option value="">All Employees</option></select>
+              </div>
+              <div>
+                <label class="form-label" for="list-filter-status">Status</label>
+                <select id="list-filter-status" class="form-control">
+                  <option value="">All</option>
+                  <option value="pending">Pending</option>
+                  <option value="in_progress">In Progress</option>
+                  <option value="completed">Completed</option>
+                  <option value="overdue">Overdue</option>
+                  <option value="cancelled">Cancelled</option>
+                </select>
+              </div>
+              <div>
+                <label class="form-label" for="list-filter-search">Search</label>
+                <input type="text" id="list-filter-search" class="form-control" placeholder="Search title..." />
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <h3 class="card-title">Tasks (<span id="all-tasks-count">0</span>)</h3>
+            </div>
+            <div id="admin-tasks-list" class="task-card-list">
+              <p class="text-muted">Loading tasks...</p>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 3: MONTHLY PLANNER -->
+        <section id="tab-panel-planner" class="hidden">
+          <div class="card mb-4">
+            <div class="flex-between flex-wrap gap-2">
+              <div class="flex gap-2" style="align-items:center;">
+                <button type="button" class="btn btn-outline btn-sm" id="planner-prev-btn">‹</button>
+                <input type="month" id="planner-month-input" class="form-control" style="width:auto;" />
+                <button type="button" class="btn btn-outline btn-sm" id="planner-next-btn">›</button>
+                <select id="planner-emp-filter" class="form-control" style="width:auto;"><option value="">All Employees</option></select>
+              </div>
+              <div class="flex gap-2 flex-wrap">
+                <button type="button" class="btn btn-secondary btn-sm" id="planner-copy-last-btn">📋 Copy Last Month's Plan</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="planner-calendar" id="planner-calendar-grid">
+              <p class="text-muted">Loading calendar...</p>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 4: RECURRING TASKS -->
+        <section id="tab-panel-recurring" class="hidden">
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h3 class="card-title" style="margin-bottom:2px;">Automated Recurring Tasks</h3>
+                <div class="text-xs text-muted">Daily, weekly, or monthly rules created automatically in IST (month-end dates clamped automatically).</div>
+              </div>
+              <button type="button" class="btn btn-primary btn-sm" id="btn-add-recurring">+ New Recurring Rule</button>
+            </div>
+            <div id="recurring-rules-list" class="task-card-list">
+              <p class="text-muted">Loading recurring rules...</p>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+    <nav class="mobile-nav" id="app-mobile-nav"></nav>
+  </div>
+
+  <!-- Speak to Assign Task Modal -->
+  <div class="modal-backdrop" id="voice-task-modal">
+    <div class="modal modal-lg">
+      <div class="modal-header">
+        <div>
+          <h3 class="card-title" style="margin-bottom:2px;">🎤 Speak to Assign Task</h3>
+          <div class="text-xs text-muted">Speak in English, Hindi, or Hinglish — review in 1 second and assign!</div>
+        </div>
+        <button type="button" class="modal-close" id="vt-close-btn">×</button>
+      </div>
+
+      <div class="voice-capture-box">
+        <div class="flex-between flex-wrap gap-2 mb-3">
+          <div class="flex gap-2" style="align-items:center;">
+            <label class="text-xs text-muted" for="vt-lang" style="font-weight:600;">Language:</label>
+            <select id="vt-lang" class="form-control" style="width:auto;padding:5px 10px;font-size:12.5px;">
+              <option value="en-IN" selected>English (India) / Hinglish</option>
+              <option value="hi-IN">Hindi (हिन्दी)</option>
+            </select>
+          </div>
+          <label style="display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;cursor:pointer;">
+            <input type="checkbox" id="vt-auto-assign-toggle" style="width:15px;height:15px;accent-color:var(--primary);" />
+            <span>⚡ Auto-Assign when complete</span>
+          </label>
+        </div>
+
+        <div style="text-align:center;margin:10px 0 12px;">
+          <button type="button" class="voice-mic-btn" id="vt-mic-btn" aria-label="Start speaking">
+            <span id="vt-mic-icon" style="font-size:26px;">🎤</span>
+          </button>
+          <div class="text-xs text-muted mt-2" id="vt-status-label" style="font-weight:600;">Tap mic to speak — tapping again adds to your text (won't erase!)</div>
+          <div class="text-xs text-muted mt-1">
+            Try: <em>"Rahul ko urgent GST filing assign karo kal tak"</em> • Forgot date? Tap mic again and just say <em>"parso tak"</em>!
+          </div>
+        </div>
+
+        <div class="form-group" style="margin-bottom:8px;">
+          <div class="flex-between mb-1">
+            <label class="form-label" for="vt-transcript" style="margin-bottom:0;">Spoken Command (auto-saved draft)</label>
+            <button type="button" class="btn btn-outline btn-sm" id="vt-clear-btn" style="padding:2px 8px;font-size:11.5px;">Clear</button>
+          </div>
+          <textarea id="vt-transcript" class="form-control" rows="2" placeholder="Your spoken words appear here... tap mic again to add more details"></textarea>
+        </div>
+
+        <div id="vt-missing-banner" class="task-delay-alert hidden" style="margin-bottom:8px;"></div>
+
+        <div id="vt-auto-banner" class="summary-banner hidden" style="margin-bottom:8px;padding:9px 12px;">
+          <span class="text-sm" id="vt-auto-banner-text" style="font-weight:600;color:var(--primary-dark);"></span>
+          <button type="button" class="btn btn-outline btn-sm" id="vt-cancel-auto-btn">Cancel Auto-Assign</button>
+        </div>
+
+        <div class="flex gap-2" style="justify-content:flex-end;">
+          <button type="button" class="btn btn-outline btn-sm" id="vt-parse-btn">✨ Parse Command</button>
+        </div>
+      </div>
+
+      <form id="vt-confirm-form" class="hidden" style="margin-top:14px;border-top:1px solid var(--border);padding-top:14px;">
+        <div class="flex-between mb-2">
+          <strong style="font-size:13.5px;color:var(--primary);">Parsed Task Preview (Confirm &amp; Assign)</strong>
+          <span class="badge badge-gray" id="vt-parser-badge">Smart Parser</span>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="vt-title">Task Title *</label>
+          <input type="text" id="vt-title" class="form-control" required maxlength="200" />
+        </div>
+
+        <div class="flex gap-1 flex-wrap mb-2" id="vt-quick-chips">
+          <span class="text-xs text-muted" style="align-self:center;margin-right:4px;">Quick due:</span>
+          <button type="button" class="chip-btn" data-vt-due="0">Today</button>
+          <button type="button" class="chip-btn" data-vt-due="1">Tomorrow</button>
+          <button type="button" class="chip-btn" data-vt-due="3">+3 Days</button>
+          <button type="button" class="chip-btn" data-vt-due="7">Next Week</button>
+          <span class="text-xs text-muted" style="align-self:center;margin:0 4px 0 8px;">Priority:</span>
+          <button type="button" class="chip-btn" data-vt-prio="medium">Medium</button>
+          <button type="button" class="chip-btn" data-vt-prio="high">High</button>
+          <button type="button" class="chip-btn" data-vt-prio="urgent">🔥 Urgent</button>
+        </div>
+
+        <div class="grid grid-3 mb-3">
+          <div class="form-group" style="margin-bottom:0;">
+            <label class="form-label" for="vt-priority">Priority</label>
+            <select id="vt-priority" class="form-control">
+              <option value="low">Low</option>
+              <option value="medium">Medium</option>
+              <option value="high">High</option>
+              <option value="urgent">Urgent</option>
+            </select>
+          </div>
+          <div class="form-group" style="margin-bottom:0;">
+            <label class="form-label" for="vt-start">Start Date (IST)</label>
+            <input type="date" id="vt-start" class="form-control" required />
+          </div>
+          <div class="form-group" style="margin-bottom:0;">
+            <label class="form-label" for="vt-due">Due Date (IST)</label>
+            <input type="date" id="vt-due" class="form-control" required />
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label style="display:inline-flex;align-items:center;gap:8px;font-weight:600;cursor:pointer;">
+            <input type="checkbox" id="vt-urgent" style="width:16px;height:16px;accent-color:var(--danger);" />
+            <span>Mark as Urgent &amp; notify employee(s) immediately</span>
+          </label>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label">Matched Employee(s) *</label>
+          <div class="assignee-picker" id="vt-assignees-picker"></div>
+        </div>
+
+        <div class="flex gap-2" style="justify-content:flex-end;">
+          <button type="button" class="btn btn-outline" id="vt-cancel-btn">Cancel</button>
+          <button type="submit" class="btn btn-primary" id="vt-assign-btn">✓ Assign Task Now</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Create / Edit Task Modal -->
+  <div class="modal-backdrop" id="task-form-modal">
+    <div class="modal modal-lg">
+      <div class="modal-header">
+        <h3 class="card-title" id="task-form-modal-title">Create Task</h3>
+        <button type="button" class="modal-close" onclick="document.getElementById('task-form-modal').classList.remove('open')">×</button>
+      </div>
+      <form id="task-form">
+        <input type="hidden" id="tf-id" />
+        <div class="form-group">
+          <label class="form-label" for="tf-title">Task Title *</label>
+          <input type="text" id="tf-title" class="form-control" required maxlength="200" placeholder="e.g., Prepare Monthly GST Report" />
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="tf-desc">Description</label>
+          <textarea id="tf-desc" class="form-control" rows="3" placeholder="Instructions, checklist or deliverables..."></textarea>
+        </div>
+        <div class="grid grid-3 mb-3">
+          <div class="form-group" style="margin-bottom:0;">
+            <label class="form-label" for="tf-priority">Priority</label>
+            <select id="tf-priority" class="form-control">
+              <option value="low">Low</option>
+              <option value="medium" selected>Medium</option>
+              <option value="high">High</option>
+              <option value="urgent">Urgent</option>
+            </select>
+          </div>
+          <div class="form-group" style="margin-bottom:0;">
+            <label class="form-label" for="tf-start">Start Date (IST) *</label>
+            <input type="date" id="tf-start" class="form-control" required />
+          </div>
+          <div class="form-group" style="margin-bottom:0;">
+            <label class="form-label" for="tf-due">Due Date (IST) *</label>
+            <input type="date" id="tf-due" class="form-control" required />
+          </div>
+        </div>
+        <div class="form-group">
+          <label style="display:inline-flex;align-items:center;gap:8px;font-weight:600;cursor:pointer;">
+            <input type="checkbox" id="tf-urgent" style="width:16px;height:16px;accent-color:var(--danger);" />
+            <span>Mark as Urgent &amp; notify employee(s) immediately</span>
+          </label>
+        </div>
+        <div class="form-group" id="tf-assignees-group">
+          <div class="flex-between mb-1">
+            <label class="form-label" style="margin-bottom:0;">Assign To (one or more employees) *</label>
+            <button type="button" class="btn btn-outline btn-sm" id="tf-select-all-emps" style="padding:3px 8px;font-size:11.5px;">Select All</button>
+          </div>
+          <div class="assignee-picker" id="tf-assignees-picker"></div>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="tf-files">Attachments (optional, up to 5 files, 10 MB each)</label>
+          <input type="file" id="tf-files" class="form-control" multiple accept=".jpg,.jpeg,.png,.webp,.gif,.pdf,.doc,.docx,.xls,.xlsx,.csv,.txt,.ppt,.pptx,.zip" />
+        </div>
+        <div class="flex gap-2" style="justify-content:flex-end;">
+          <button type="button" class="btn btn-outline" onclick="document.getElementById('task-form-modal').classList.remove('open')">Cancel</button>
+          <button type="submit" class="btn btn-primary" id="tf-submit-btn">Save Task</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Admin Task Inspector Modal -->
+  <div class="modal-backdrop" id="admin-task-detail-modal">
+    <div class="modal modal-lg">
+      <div class="modal-header">
+        <div>
+          <h3 class="card-title" id="atd-title" style="margin-bottom:2px;">Task Details</h3>
+          <div class="text-xs text-muted" id="atd-sub"></div>
+        </div>
+        <button type="button" class="modal-close" onclick="document.getElementById('admin-task-detail-modal').classList.remove('open')">×</button>
+      </div>
+      <div id="atd-body">Loading...</div>
+    </div>
+  </div>
+
+  <!-- Reassign Modal -->
+  <div class="modal-backdrop" id="reassign-modal">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 class="card-title">Reassign Task</h3>
+        <button type="button" class="modal-close" onclick="document.getElementById('reassign-modal').classList.remove('open')">×</button>
+      </div>
+      <form id="reassign-form">
+        <input type="hidden" id="ra-task-id" />
+        <div class="form-group">
+          <label class="form-label" for="ra-emp">New Assignee *</label>
+          <select id="ra-emp" class="form-control" required></select>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="ra-reason">Note / Reason (optional)</label>
+          <input type="text" id="ra-reason" class="form-control" placeholder="e.g., Rebalancing workload" />
+        </div>
+        <div class="flex gap-2" style="justify-content:flex-end;">
+          <button type="button" class="btn btn-outline" onclick="document.getElementById('reassign-modal').classList.remove('open')">Cancel</button>
+          <button type="submit" class="btn btn-primary">Reassign</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Day Planner Modal -->
+  <div class="modal-backdrop" id="planner-day-modal">
+    <div class="modal modal-lg">
+      <div class="modal-header">
+        <h3 class="card-title" id="pdm-title">Tasks on Date</h3>
+        <div class="flex gap-2" style="align-items:center;">
+          <button type="button" class="btn btn-primary btn-sm" id="pdm-add-btn">+ Add Task</button>
+          <button type="button" class="modal-close" onclick="document.getElementById('planner-day-modal').classList.remove('open')">×</button>
+        </div>
+      </div>
+      <div id="pdm-body"></div>
+    </div>
+  </div>
+
+  <!-- Recurring Rule Modal -->
+  <div class="modal-backdrop" id="recurring-modal">
+    <div class="modal modal-lg">
+      <div class="modal-header">
+        <h3 class="card-title" id="rf-modal-title">New Recurring Task Rule</h3>
+        <button type="button" class="modal-close" onclick="document.getElementById('recurring-modal').classList.remove('open')">×</button>
+      </div>
+      <form id="recurring-form">
+        <input type="hidden" id="rf-id" />
+        <div class="form-group">
+          <label class="form-label" for="rf-title">Title *</label>
+          <input type="text" id="rf-title" class="form-control" required placeholder="e.g., Daily Backup Verification" />
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="rf-desc">Description</label>
+          <textarea id="rf-desc" class="form-control" rows="2"></textarea>
+        </div>
+        <div class="grid grid-3 mb-3">
+          <div class="form-group" style="margin-bottom:0;">
+            <label class="form-label" for="rf-freq">Frequency *</label>
+            <select id="rf-freq" class="form-control">
+              <option value="daily">Daily</option>
+              <option value="weekly">Weekly</option>
+              <option value="monthly">Monthly</option>
+            </select>
+          </div>
+          <div class="form-group" style="margin-bottom:0;">
+            <label class="form-label" for="rf-priority">Priority</label>
+            <select id="rf-priority" class="form-control">
+              <option value="low">Low</option>
+              <option value="medium" selected>Medium</option>
+              <option value="high">High</option>
+              <option value="urgent">Urgent</option>
+            </select>
+          </div>
+          <div class="form-group" style="margin-bottom:0;">
+            <label class="form-label" for="rf-duration">Duration (Days)</label>
+            <input type="number" id="rf-duration" class="form-control" min="1" max="90" value="1" />
+          </div>
+        </div>
+
+        <div class="form-group hidden" id="rf-weekly-group">
+          <label class="form-label">Days of Week *</label>
+          <div class="weekday-picker" id="rf-weekdays">
+            <label class="weekday-chip"><input type="checkbox" value="1" checked /> Mon</label>
+            <label class="weekday-chip"><input type="checkbox" value="2" /> Tue</label>
+            <label class="weekday-chip"><input type="checkbox" value="3" /> Wed</label>
+            <label class="weekday-chip"><input type="checkbox" value="4" /> Thu</label>
+            <label class="weekday-chip"><input type="checkbox" value="5" /> Fri</label>
+            <label class="weekday-chip"><input type="checkbox" value="6" /> Sat</label>
+            <label class="weekday-chip"><input type="checkbox" value="0" /> Sun</label>
+          </div>
+        </div>
+
+        <div class="form-group hidden" id="rf-monthly-group">
+          <label class="form-label" for="rf-dom">Day of Month (1–31; if date doesn't exist, uses last day of month)</label>
+          <input type="number" id="rf-dom" class="form-control" min="1" max="31" value="1" style="max-width:160px;" />
+        </div>
+
+        <div class="grid grid-2 mb-3">
+          <div class="form-group" style="margin-bottom:0;">
+            <label class="form-label" for="rf-start">Start Date (IST) *</label>
+            <input type="date" id="rf-start" class="form-control" required />
+          </div>
+          <div class="form-group" style="margin-bottom:0;">
+            <label class="form-label" for="rf-end">End Date (Optional)</label>
+            <input type="date" id="rf-end" class="form-control" />
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label">Assign To *</label>
+          <div class="assignee-picker" id="rf-assignees-picker"></div>
+        </div>
+
+        <div class="flex gap-2" style="justify-content:flex-end;">
+          <button type="button" class="btn btn-outline" onclick="document.getElementById('recurring-modal').classList.remove('open')">Cancel</button>
+          <button type="submit" class="btn btn-primary" id="rf-submit-btn">Save Rule</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="/assets/js/api.js"></script>
+  <script src="/assets/js/auth.js"></script>
+  <script src="/assets/js/admin-tasks.js"></script>
+</body>
+</html>
